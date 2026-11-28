@@ -151,6 +151,10 @@ in
       settings = {
         auto_sync = false;
         update_check = false;
+        # Its databases and logs under the XDG directories instead of
+        # ~/.atuin; data_dir moves every database (history, key, records)
+        data_dir = "${config.xdg.dataHome}/atuin";
+        logs.dir = "${config.xdg.stateHome}/atuin/logs";
       };
     };
 
