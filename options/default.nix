@@ -9,6 +9,12 @@
       description = "Location of the dotfiles working copy";
     };
 
+    homeConfiguration = lib.mkOption {
+      type = lib.types.str;
+      example = "desktop";
+      description = "Name of this configuration in the flake's homeConfigurations (set by mkHome)";
+    };
+
     devTools = lib.mkOption {
       type = lib.types.bool;
       default = true;

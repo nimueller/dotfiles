@@ -134,6 +134,30 @@ in
     nix-index.enable = true;
     nix-index-database.comma.enable = true;
 
+    # `nh home switch`: home-manager switch for this machine's configuration,
+    # with a diff of the packages before activating. Its `clean` stays off:
+    # services.home-manager.autoExpire above already removes old generations.
+    nh = {
+      enable = true;
+      homeFlake = "${config.dotfiles}#${config.homeConfiguration}";
+    };
+
+    # Ctrl+R searches the history in atuin's database, which also keeps each
+    # command's directory, exit code and duration. Local only: no sync, no
+    # account. The up arrow stays zsh's own history.
+    atuin = {
+      enable = true;
+      flags = [ "--disable-up-arrow" ];
+      settings = {
+        auto_sync = false;
+        update_check = false;
+        # Its databases and logs under the XDG directories instead of
+        # ~/.atuin; data_dir moves every database (history, key, records)
+        data_dir = "${config.xdg.dataHome}/atuin";
+        logs.dir = "${config.xdg.stateHome}/atuin/logs";
+      };
+    };
+
     # .envrc per project, e.g. `use flake` for its toolchain
     direnv = {
       enable = true;
@@ -189,6 +213,14 @@ in
       # and signing key for some directories, with includeIf "gitdir:...")
       # go into this untracked file; it's included last, so it wins
       includes = [ { path = "~/.config/git/config.local"; } ];
+    };
+
+    # Git in the terminal; diffs through delta like on the command line
+    lazygit = {
+      enable = true;
+      settings.git.diffRenderers = [
+        { command = "delta --dark --paging=never --width={{width}}"; }
+      ];
     };
 
     # Syntax-highlighted diffs in git diff, log -p and show
