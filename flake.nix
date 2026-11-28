@@ -50,6 +50,7 @@
 
       mkHome =
         {
+          name,
           system ? "x86_64-linux",
           username ? "nico",
           modules,
@@ -60,6 +61,7 @@
           modules = [
             ./options
             nix-index-database.homeModules.nix-index
+            { homeConfiguration = name; }
           ]
           ++ modules;
         };
@@ -105,26 +107,32 @@
         }
       );
 
-      homeConfigurations = {
-        headless = mkHome { modules = [ ./home-manager/headless ]; };
+      # Each configuration knows its own name (`homeConfiguration`), so
+      # `nh home switch` picks it without `#<name>`
+      homeConfigurations = builtins.mapAttrs (name: arguments: mkHome (arguments // { inherit name; })) {
+        headless = {
+          modules = [ ./home-manager/headless ];
+        };
 
-        headless_aarch64 = mkHome {
+        headless_aarch64 = {
           system = "aarch64-linux";
           modules = [ ./home-manager/headless ];
         };
 
-        desktop = mkHome { modules = desktopModules; };
+        desktop = {
+          modules = desktopModules;
+        };
 
         # ARM laptops; what has no aarch64 build is left out
         # in the modules themselves (stdenv.hostPlatform.isx86_64). Without
         # the dev tools: TeX Live and the toolchains are most of 16 GB.
-        desktop_aarch64 = mkHome {
+        desktop_aarch64 = {
           system = "aarch64-linux";
           modules = desktopModules ++ [ { devTools = false; } ];
         };
 
         # GitHub Actions runner (CI)
-        runner = mkHome {
+        runner = {
           username = "runner";
           modules = [ ./home-manager/headless ];
         };
