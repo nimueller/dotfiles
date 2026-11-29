@@ -105,8 +105,8 @@ Popup {
     }
 
     // How long a wireless device lasts at the pace since it was last
-    // charged, or at the charge before's while there's too little of this
-    // one (device-battery-log.py)
+    // charged, at the charge before's while there's too little of this one,
+    // or at its last use's where that's faster (device-battery-log.py)
     function deviceEstimate(key) {
         const estimate = Batteries.estimates[key];
         if (!estimate) {
@@ -115,6 +115,9 @@ Popup {
         const left = I18n.tr("about %1 left", Batteries.duration(estimate.left));
         if (estimate.measured === "before") {
             return I18n.tr("%1 (at the last charge's pace)", left);
+        }
+        if (estimate.measured === "use") {
+            return I18n.tr("%1 (at the last use's pace)", left);
         }
         const lasts = Batteries.duration(100 / estimate.pace);
         return I18n.tr("%1 · full lasts %2", left, lasts);

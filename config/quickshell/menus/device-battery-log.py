@@ -17,16 +17,23 @@ each draining device whose pace is known:
   left      seconds until empty at that pace
   pace      percent per second
   measured  "now": since this charge; "before": not enough of that yet, so
-            the pace of the charge before
+            the pace of the charge before; "use": the last use
 
-The pace is the charge used over the whole time since the device was last
-charged, nights and days off included: a mouse or keyboard drains with how
-it's used over the days, not with an hour of gaming. A charge counts as used
-up from the first sample after the cable came off to now; it needs at least
-MINIMUM_HOURS and MINIMUM_PERCENT. A rise of RISE_PERCENT or more ends a
-charge as well: the device was charged where this machine didn't see it
-(another computer, the KVM switched away), while smaller ones are the
-voltage-based readings of some devices recovering after a load.
+There are two paces, and the one that leaves less time counts:
+- The average is the charge used over the whole time since the device was
+  last charged, nights and days off included. A charge counts as used up
+  from the first sample after the cable came off to now; it needs at least
+  CHARGE_MINIMUM.
+- The last use shows when the device drains much faster than that, where the
+  average would promise a day for what is gone within the hour. Samples at
+  most USE_GAP apart belong to one use; it needs at least USE_MINIMUM, and
+  counts until USE_MAX_AGE after its end or the next charge, so one long
+  evening doesn't decide for days.
+
+A rise of RISE_PERCENT or more ends a charge as well: the device was charged
+where this machine didn't see it (another computer, the KVM switched away),
+while smaller ones are the voltage-based readings of some devices recovering
+after a load.
 """
 
 import csv
@@ -46,9 +53,9 @@ LOCK = STATE / "lock"
 KEEP_DAYS = 60
 DAY = 86400
 HOUR = 3600
-MINIMUM_HOURS = 3
-MINIMUM_PERCENT = 3
 RISE_PERCENT = 5
+USE_GAP = HOUR / 2
+USE_MAX_AGE = DAY
 STATES = {"charging": "c", "draining": "d", "unknown": "u"}
 CHARGING = "c"
 DRAINING = "d"
@@ -67,6 +74,19 @@ class Estimate:
     left: float
     pace: float
     measured: str
+
+
+@dataclass
+class Minimum:
+    """What a pace has to be measured over"""
+
+    seconds: float
+    percent: float
+
+
+CHARGE_MINIMUM = Minimum(3 * HOUR, 3)
+# Smaller drops can be a voltage-based reading under load (RISE_PERCENT)
+USE_MINIMUM = Minimum(HOUR / 2, RISE_PERCENT)
 
 
 # ---------- The samples ----------
@@ -149,32 +169,76 @@ def charges(samples: list[Sample]) -> list[list[Sample]]:
     return stretches
 
 
-def pace(first: Sample, percent: float, until: float) -> float:
+def pace(first: Sample, percent: float, until: float, minimum: Minimum) -> float:
     """Percent per second from the first sample to `percent` at `until`,
     0 while that's too little to tell"""
     used = first.percent - percent
     elapsed = until - first.time
-    if elapsed < MINIMUM_HOURS * HOUR or used < MINIMUM_PERCENT:
+    if elapsed < minimum.seconds or used < minimum.percent:
         return 0
     return used / elapsed
 
 
-def estimate(samples: list[Sample], now: float) -> Estimate | None:
-    """How long one device lasts, from its samples, oldest first; None
-    unless it drains now and a pace is known"""
-    if not samples or samples[-1].state != DRAINING:
-        return None
-    stretches = charges(samples)
+def uses(stretch: list[Sample]) -> list[list[Sample]]:
+    """A stretch between two charges, cut where the charge stayed the same
+    or wasn't read for longer than USE_GAP"""
+    found: list[list[Sample]] = []
+    current: list[Sample] = []
+    for sample in stretch:
+        is_after_gap = current != [] and sample.time - current[-1].time > USE_GAP
+        if is_after_gap:
+            found.append(current)
+            current = []
+        current.append(sample)
+    if current != []:
+        found.append(current)
+    return found
+
+
+def recent_pace(stretch: list[Sample], now: float) -> float:
+    """The pace of the last use long enough to tell, 0 without one within
+    USE_MAX_AGE"""
+    for use in reversed(uses(stretch)):
+        last = use[-1]
+        if now - last.time > USE_MAX_AGE:
+            return 0
+        use_pace = pace(use[0], last.percent, last.time, USE_MINIMUM)
+        if use_pace > 0:
+            return use_pace
+    return 0
+
+
+def average_estimate(stretches: list[list[Sample]], now: float) -> Estimate | None:
+    """At the pace since the last charge, else of the charge before"""
     *earlier, current = stretches
     percent = current[-1].percent
-    current_pace = pace(current[0], percent, now)
-    if current_pace:
+    current_pace = pace(current[0], percent, now, CHARGE_MINIMUM)
+    if current_pace > 0:
         return Estimate(percent / current_pace, current_pace, "now")
     for stretch in reversed(earlier):
-        earlier_pace = pace(stretch[0], stretch[-1].percent, stretch[-1].time)
-        if earlier_pace:
+        last = stretch[-1]
+        earlier_pace = pace(stretch[0], last.percent, last.time, CHARGE_MINIMUM)
+        if earlier_pace > 0:
             return Estimate(percent / earlier_pace, earlier_pace, "before")
     return None
+
+
+def estimate(samples: list[Sample], now: float) -> Estimate | None:
+    """How long one device lasts, from its samples, oldest first: the
+    shorter of the average and the recent estimate. None unless it drains
+    now and a pace is known"""
+    if samples == [] or samples[-1].state != DRAINING:
+        return None
+    stretches = charges(samples)
+    average = average_estimate(stretches, now)
+    current = stretches[-1]
+    use_pace = recent_pace(current, now)
+    if use_pace == 0:
+        return average
+    recent_use = Estimate(current[-1].percent / use_pace, use_pace, "use")
+    if average is not None and average.left <= recent_use.left:
+        return average
+    return recent_use
 
 
 def estimates(samples: list[Sample], keys: list[str], now: float) -> dict[str, Estimate]:
