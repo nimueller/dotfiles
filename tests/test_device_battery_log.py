@@ -46,8 +46,8 @@ class Samples(unittest.TestCase):
         self.assertEqual(log.new_samples(history, devices), devices)
 
     def test_old_samples_go(self) -> None:
-        old = sample(61 * 24, 90)
-        kept = sample(59 * 24, 80)
+        old = sample((log.KEEP_DAYS + 1) * 24, 90)
+        kept = sample((log.KEEP_DAYS - 1) * 24, 80)
         self.assertEqual(log.recent([old, kept], NOW), [kept])
 
 
@@ -204,7 +204,7 @@ class Record(unittest.TestCase):
         self.assertEqual(self.samples.read_text(), "1800000000,d,80,Mouse\n1800000120,d,79,Mouse\n")
 
     def test_drops_old_samples(self) -> None:
-        self.samples.write_text(f"{int(NOW - 61 * DAY)},d,90,Mouse\n{int(NOW - DAY)},d,85,Mouse\n")
+        self.samples.write_text(f"{int(NOW - (log.KEEP_DAYS + 1) * DAY)},d,90,Mouse\n{int(NOW - DAY)},d,85,Mouse\n")
         log.record([log.Sample(NOW, "Mouse", 80, "d")], NOW)
         self.assertEqual(self.samples.read_text(), f"{int(NOW - DAY)},d,85,Mouse\n1800000000,d,80,Mouse\n")
 
@@ -214,7 +214,7 @@ class Record(unittest.TestCase):
         self.assertEqual(self.awake.read_text(), "1800000000,1800000120,Mouse\n")
 
     def test_drops_old_times_awake(self) -> None:
-        old = int(NOW - 61 * DAY)
+        old = int(NOW - (log.KEEP_DAYS + 1) * DAY)
         self.awake.write_text(f"{old},{old},Mouse\n")
         log.record_awake({"Mouse": NOW}, NOW)
         self.assertEqual(self.awake.read_text(), "1800000000,1800000000,Mouse\n")
