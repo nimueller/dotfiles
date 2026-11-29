@@ -11,10 +11,10 @@ Takes the devices as Batteries.qml lists them: `key` names the device,
 "draining" or "unknown", `answered` when the device itself last answered
 (seconds since the epoch), 0 where that isn't known. A device's charge or
 state that differs from its last sample is appended to
-~/.local/state/device-batteries/samples.csv, which keeps 60 days.
+~/.local/state/device-batteries/samples.csv, which keeps 180 days.
 
 awake.csv next to it keeps from when to when each device answered, also for
-60 days. A device that sleeps doesn't answer, so this tells use from rest
+180 days. A device that sleeps doesn't answer, so this tells use from rest
 while the percentage stays the same. Nothing reads it yet: with a whole
 discharge in it, a percentage that follows the voltage can be turned into
 the charge that's really left. Use at another computer isn't in it.
@@ -58,7 +58,8 @@ STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") /
 SAMPLES = STATE / "samples.csv"
 AWAKE = STATE / "awake.csv"
 LOCK = STATE / "lock"
-KEEP_DAYS = 60
+# Long enough to look at a whole discharge weeks later
+KEEP_DAYS = 180
 DAY = 86400
 HOUR = 3600
 RISE_PERCENT = 5
