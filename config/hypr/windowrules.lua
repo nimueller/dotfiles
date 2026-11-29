@@ -1,3 +1,5 @@
+local music = require("music")
+
 hl.window_rule({
     name = "floating-windows",
     match = { float = true },
@@ -7,10 +9,9 @@ hl.window_rule({
 })
 
 -- Special workspaces
-hl.window_rule({
-    match = { class = "^com\\.github\\.th[-_]ch\\.youtube[-_]music$" },
-    workspace = "special:music silent",
-})
+for _, rule in ipairs(music.rules) do
+    hl.window_rule(rule)
+end
 hl.window_rule({ match = { class = "discord" }, workspace = "special:chat silent" })
 hl.window_rule({
     match = { class = "org.keepassxc.KeePassXC" },

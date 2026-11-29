@@ -1,3 +1,5 @@
+local music = require("music")
+
 local M = {}
 
 local menus = "~/.config/quickshell/menus/"
@@ -64,7 +66,7 @@ hl.on("hyprland.start", function()
     firstBraveOnWorkspaceOne()
     hl.exec_cmd("after-unlock 'flatpak run com.brave.Browser'")
     hl.exec_cmd("after-unlock kitty", { workspace = "2 silent" })
-    hl.exec_cmd("after-unlock pear-desktop")
+    hl.exec_cmd("after-unlock '" .. music.command .. "'")
     hl.exec_cmd("after-unlock thunderbird")
     hl.exec_cmd("after-unlock nextcloud")
 end)
