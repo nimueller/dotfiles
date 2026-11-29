@@ -4,13 +4,20 @@
 one lasts, for the battery menu (battery.qml). DeviceBatteryWatch.qml in the
 daemon runs it when a device's charge changes and every few minutes.
 
-  device-battery-log.py '[{"key": ..., "percent": ..., "state": ...}, ...]'
+  device-battery-log.py '[{"key": ..., "percent": ..., "state": ..., "answered": ...}, ...]'
 
 Takes the devices as Batteries.qml lists them: `key` names the device,
 `percent` is 0 to 100, `state` "charging" (also full on the cable),
-"draining" or "unknown". A device's charge or state that differs from its
-last sample is appended to ~/.local/state/device-batteries/samples.csv,
-which keeps 60 days.
+"draining" or "unknown", `answered` when the device itself last answered
+(seconds since the epoch), 0 where that isn't known. A device's charge or
+state that differs from its last sample is appended to
+~/.local/state/device-batteries/samples.csv, which keeps 60 days.
+
+awake.csv next to it keeps from when to when each device answered, also for
+60 days. A device that sleeps doesn't answer, so this tells use from rest
+while the percentage stays the same. Nothing reads it yet: with a whole
+discharge in it, a percentage that follows the voltage can be turned into
+the charge that's really left. Use at another computer isn't in it.
 
 Prints {"estimates": {key: {"left": ..., "pace": ..., "measured": ...}}} for
 each draining device whose pace is known:
@@ -49,6 +56,7 @@ from typing import cast
 
 STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "device-batteries"
 SAMPLES = STATE / "samples.csv"
+AWAKE = STATE / "awake.csv"
 LOCK = STATE / "lock"
 KEEP_DAYS = 60
 DAY = 86400
@@ -56,6 +64,8 @@ HOUR = 3600
 RISE_PERCENT = 5
 USE_GAP = HOUR / 2
 USE_MAX_AGE = DAY
+# Corsair devices are asked every two minutes: one missed answer is no sleep
+AWAKE_GAP = 5 * 60
 STATES = {"charging": "c", "draining": "d", "unknown": "u"}
 CHARGING = "c"
 DRAINING = "d"
@@ -67,6 +77,15 @@ class Sample:
     key: str
     percent: float
     state: str  # a letter of STATES
+
+
+@dataclass
+class Awake:
+    """A time in which a device kept answering"""
+
+    start: float
+    end: float
+    key: str
 
 
 @dataclass
@@ -145,6 +164,60 @@ def new_samples(history: list[Sample], devices: list[Sample]) -> list[Sample]:
 def recent(samples: list[Sample], now: float) -> list[Sample]:
     cutoff = now - KEEP_DAYS * DAY
     return [sample for sample in samples if sample.time >= cutoff]
+
+
+# ---------- The times awake ----------
+
+
+def parse_awake(text: str) -> list[Awake]:
+    """The lines of awake.csv; broken ones are left out, as in parse_samples()"""
+    times: list[Awake] = []
+    for row in csv.reader(io.StringIO(text)):
+        if len(row) != 3:
+            continue
+        start, end, key = row
+        try:
+            times.append(Awake(float(start), float(end), key))
+        except ValueError:
+            continue
+    return times
+
+
+def format_awake(times: list[Awake]) -> str:
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    for awake in times:
+        writer.writerow([int(awake.start), int(awake.end), awake.key])
+    return out.getvalue()
+
+
+def parse_answers(text: str) -> dict[str, float]:
+    """When each device passed in last answered, by key, where that's known"""
+    devices = cast(list[dict[str, object]], json.loads(text))
+    answers: dict[str, float] = {}
+    for device in devices:
+        key = cast(str, device["key"])
+        answered = device["answered"]
+        if not isinstance(answered, int | float):
+            raise ValueError(f"not a time: {answered}")
+        if answered > 0:
+            answers[key] = float(answered)
+    return answers
+
+
+def add_answer(times: list[Awake], key: str, answered: float) -> list[Awake]:
+    """The times with one more answer: it extends the device's last time
+    awake, or starts a new one after more than AWAKE_GAP"""
+    own = [awake for awake in times if awake.key == key]
+    if own == []:
+        return [*times, Awake(answered, answered, key)]
+    last = own[-1]
+    if answered <= last.end:
+        return times
+    if answered - last.end > AWAKE_GAP:
+        return [*times, Awake(answered, answered, key)]
+    extended = Awake(last.start, answered, key)
+    return [extended if awake is last else awake for awake in times]
 
 
 # ---------- The estimate ----------
@@ -284,6 +357,25 @@ def record(devices: list[Sample], now: float) -> list[Sample]:
         return kept + changed
 
 
+def record_awake(answers: dict[str, float], now: float) -> None:
+    """Adds the answers to awake.csv and drops what's too old"""
+    STATE.mkdir(parents=True, exist_ok=True)
+    with LOCK.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            history = parse_awake(AWAKE.read_text())
+        except FileNotFoundError:
+            # The first answer ever
+            history = []
+        cutoff = now - KEEP_DAYS * DAY
+        times = [awake for awake in history if awake.end >= cutoff]
+        for key, answered in answers.items():
+            # Whole seconds, as in the file: the same answer isn't a new one
+            times = add_answer(times, key, int(answered))
+        if times != history:
+            save(AWAKE, format_awake(times))
+
+
 def main(args: list[str]) -> int:
     if len(args) != 1:
         print(__doc__, file=sys.stderr)
@@ -291,11 +383,13 @@ def main(args: list[str]) -> int:
     now = time.time()
     try:
         devices = parse_devices(args[0], now)
+        answers = parse_answers(args[0])
     except (ValueError, KeyError, TypeError) as error:
         print(f"device-battery-log.py: {error}", file=sys.stderr)
         print(__doc__, file=sys.stderr)
         return 2
     samples = record(devices, now)
+    record_awake(answers, now)
     keys = [device.key for device in devices]
     found = estimates(samples, keys, now)
     print(json.dumps({"estimates": {key: vars(value) for key, value in found.items()}}))

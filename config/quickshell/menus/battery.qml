@@ -148,6 +148,23 @@ Popup {
         return details.join(" · ");
     }
 
+    // A device's charge, or only that it charges where its percentage would
+    // be wrong
+    function deviceCharge(device) {
+        if (device.isFull) {
+            return I18n.tr("Fully charged");
+        }
+        const bolt = Theme.glyph(0xf0e7);
+        if (!device.isChargeKnown) {
+            return `${I18n.tr("Charging")} ${bolt}`;
+        }
+        const percentText = `${Math.round(device.percent)}%`;
+        if (device.isCharging) {
+            return `${percentText} ${bolt}`;
+        }
+        return percentText;
+    }
+
     function duration(seconds) {
         const h = Math.floor(seconds / 3600), m = Math.round(seconds % 3600 / 60);
         return h ? `${h} h ${m} min` : `${m} min`;
@@ -575,13 +592,7 @@ Popup {
                     }
                 }
                 Label {
-                    text: {
-                        const percentText = `${Math.round(device.charge)}%`;
-                        if (device.charging) {
-                            return `${percentText} ${Theme.glyph(0xf0e7)}`;
-                        }
-                        return percentText;
-                    }
+                    text: popup.deviceCharge(device.modelData)
                     color: device.charging ? Theme.teal : Batteries.chargeColor(device.charge)
                 }
             }

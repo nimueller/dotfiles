@@ -4,8 +4,8 @@ import Quickshell.Io
 
 // Low batteries of wireless devices (Batteries.qml), part of daemon.qml: the
 // warnings of LowBattery.qml for each of them, also on a desktop. Logs their
-// charge as well, for how long each lasts (device-battery-log.py,
-// Batteries.estimates).
+// charge and when they answered as well, for how long each lasts
+// (device-battery-log.py, Batteries.estimates).
 Scope {
     id: root
 
@@ -80,7 +80,8 @@ Scope {
             const devices = Batteries.devices.map(device => ({
                         key: device.key,
                         percent: device.percent,
-                        state: Batteries.logState(device)
+                        state: Batteries.logState(device),
+                        answered: device.updated / 1000
                     }));
             deviceLog.command = [Quickshell.shellPath("device-battery-log.py"), JSON.stringify(devices)];
             deviceLog.running = true;

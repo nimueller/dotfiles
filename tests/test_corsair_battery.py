@@ -85,6 +85,7 @@ class Names(unittest.TestCase):
     def test_states(self) -> None:
         self.assertEqual(corsair.battery_state(1), "charging")
         self.assertEqual(corsair.battery_state(2), "discharging")
+        self.assertEqual(corsair.battery_state(3), "full")
         self.assertEqual(corsair.battery_state(7), "unknown")
         self.assertEqual(corsair.battery_state(None), "unknown")
 
