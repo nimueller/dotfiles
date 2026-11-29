@@ -95,6 +95,53 @@ class Estimate(unittest.TestCase):
         estimate = log.estimate(samples, NOW)
         self.assertAlmostEqual(estimate.pace * HOUR, 1)
 
+    def test_faster_last_use_counts(self) -> None:
+        # 60 % in 88 hours on average, but 12 % in the last hour
+        use = [sample(1, 22), sample(0.75, 19), sample(0.5, 16), sample(0.25, 13), sample(0, 10)]
+        estimate = log.estimate([sample(88, 70), *use], NOW)
+        self.assertEqual(estimate.measured, "use")
+        self.assertAlmostEqual(estimate.pace * HOUR, 12)
+        self.assertAlmostEqual(estimate.left, 10 / 12 * HOUR)
+
+    def test_slower_last_use_does_not_count(self) -> None:
+        # 50 % in 5 hours on average, 5 % in the last hour
+        use = [sample(1, 55), sample(0.75, 54), sample(0.5, 53), sample(0.25, 51), sample(0, 50)]
+        estimate = log.estimate([sample(5, 100), *use], NOW)
+        self.assertEqual(estimate.measured, "now")
+        self.assertAlmostEqual(estimate.left, 5 * HOUR)
+
+    def test_last_use_without_an_average(self) -> None:
+        use = [sample(1, 100), sample(0.75, 97), sample(0.5, 94), sample(0.25, 91), sample(0, 88)]
+        estimate = log.estimate(use, NOW)
+        self.assertEqual(estimate.measured, "use")
+
+    def test_last_use_counts_after_a_night(self) -> None:
+        use = [sample(11, 37), sample(10.75, 34), sample(10.5, 31), sample(10.25, 28), sample(10, 25)]
+        estimate = log.estimate([sample(88, 49), *use, sample(0, 22)], NOW)
+        self.assertEqual(estimate.measured, "use")
+        self.assertAlmostEqual(estimate.left, 22 / 12 * HOUR)
+
+    def test_old_use_does_not_count(self) -> None:
+        use = [sample(31, 37), sample(30.75, 34), sample(30.5, 31), sample(30.25, 28), sample(30, 25)]
+        estimate = log.estimate([sample(88, 49), *use, sample(0, 22)], NOW)
+        self.assertEqual(estimate.measured, "now")
+
+    def test_small_drop_is_no_use(self) -> None:
+        dip = [sample(0.75, 54), sample(0.5, 52), sample(0.25, 51), sample(0, 50)]
+        estimate = log.estimate([sample(88, 60), *dip], NOW)
+        self.assertEqual(estimate.measured, "now")
+
+    def test_short_drop_is_no_use(self) -> None:
+        drop = [sample(0.25, 60), sample(0, 50)]
+        estimate = log.estimate([sample(88, 70), *drop], NOW)
+        self.assertEqual(estimate.measured, "now")
+
+    def test_use_before_a_charge_does_not_count(self) -> None:
+        use = [sample(5, 22), sample(4.75, 19), sample(4.5, 16), sample(4.25, 13), sample(4, 10)]
+        samples = [sample(88, 49), *use, sample(3.5, 20, "c"), sample(1, 100)]
+        estimate = log.estimate(samples, NOW)
+        self.assertEqual(estimate.measured, "before")
+
     def test_estimates_by_key(self) -> None:
         samples = [sample(24, 100), sample(1, 76), sample(24, 100, key="Keyboard")]
         found = log.estimates(samples, ["Mouse", "Keyboard", "Headset"], NOW)
