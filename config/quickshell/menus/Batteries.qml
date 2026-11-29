@@ -13,10 +13,12 @@ import Quickshell.Services.UPower
 // them and fills in `estimates` (device-battery-log.py).
 //
 // Each entry of `devices` is { key, name, ownName, kind, percent,
-// isCharging, isDraining, updated }: `key` names the device the same in
+// isCharging, isFull, isChargeKnown, isDraining, updated }: `key` names the device the same in
 // every language, for the name given to it in Machine Settings
 // (LocalSettings.deviceNames), else `name` is its `ownName`; `kind` picks
-// its glyph ("mouse", "keyboard", ..., "device"); `updated` is when the
+// its glyph ("mouse", "keyboard", ..., "device"); `isCharging` is also
+// true when full on the cable (`isFull`); `isChargeKnown` is false while
+// `percent` says nothing about the charge; `updated` is when the
 // charge was last read (ms since the epoch), 0 where it's always current.
 Singleton {
     id: root
@@ -89,7 +91,8 @@ Singleton {
         return all;
     }
     readonly property real lowestPercent: {
-        const charges = devices.map(device => device.percent);
+        const known = devices.filter(device => device.isChargeKnown);
+        const charges = known.map(device => device.percent);
         return charges.length > 0 ? Math.min(...charges) : 100;
     }
 
@@ -132,6 +135,8 @@ Singleton {
             kind: upowerKind(device.type),
             percent: percent(device),
             isCharging: isCharging,
+            isFull: state === UPowerDeviceState.FullyCharged,
+            isChargeKnown: true,
             isDraining: state === UPowerDeviceState.Discharging,
             updated: 0
         };
@@ -140,13 +145,20 @@ Singleton {
     function fromCorsair(device) {
         const key = corsairKey(device);
         const ownName = corsairName(device);
+        const isFull = device.state === "full";
+        const isFilling = device.state === "charging";
+        // Its charge follows the voltage, which the charging current raises:
+        // it jumps by tens of percent as soon as the cable is in
+        const isMisleading = isFilling && device.kind === "mouse";
         return {
             key: key,
             name: givenName(key, ownName),
             ownName: ownName,
             kind: device.kind,
             percent: device.percent,
-            isCharging: device.state === "charging",
+            isCharging: isFilling || isFull,
+            isFull: isFull,
+            isChargeKnown: !isMisleading,
             isDraining: device.state === "discharging",
             updated: device.seen
         };
@@ -162,6 +174,8 @@ Singleton {
             kind: device.kind,
             percent: device.percent,
             isCharging: true,
+            isFull: false,
+            isChargeKnown: true,
             isDraining: false,
             updated: 0
         };

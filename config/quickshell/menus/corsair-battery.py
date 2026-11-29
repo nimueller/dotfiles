@@ -10,7 +10,7 @@ Prints {"devices": [{"model": ..., "kind": ..., "percent": ..., "state": ...}]}:
            all kinds of devices (Slipstream) and so doesn't name it
   kind     "headset" for a receiver with sound, "mouse" otherwise
   percent  0 to 100
-  state    "charging", "discharging" or "unknown"
+  state    "charging", "full" (still on the cable), "discharging" or "unknown"
 A device that is off or out of reach is left out.
 
 The receivers speak Corsair's "Bragi" protocol on a HID interface of their
@@ -55,7 +55,7 @@ GET_PROPERTY = 0x02
 ANSWER_OK = 0x00
 BATTERY_LEVEL = 0x0F  # in tenths of a percent
 BATTERY_STATUS = 0x10
-STATES = {1: "charging", 2: "discharging"}
+STATES = {1: "charging", 2: "discharging", 3: "full"}
 
 AUDIO_CLASS = "01"  # bInterfaceClass of a USB audio interface
 SHARED_RECEIVER = "SLIPSTREAM"

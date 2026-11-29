@@ -46,9 +46,39 @@ class Samples(unittest.TestCase):
         self.assertEqual(log.new_samples(history, devices), devices)
 
     def test_old_samples_go(self) -> None:
-        old = sample(61 * 24, 90)
-        kept = sample(59 * 24, 80)
+        old = sample((log.KEEP_DAYS + 1) * 24, 90)
+        kept = sample((log.KEEP_DAYS - 1) * 24, 80)
         self.assertEqual(log.recent([old, kept], NOW), [kept])
+
+
+class AwakeTimes(unittest.TestCase):
+    def test_round_trip(self) -> None:
+        times = [log.Awake(NOW, NOW + 600, "Mouse"), log.Awake(NOW, NOW, "Headset, wireless")]
+        self.assertEqual(log.parse_awake(log.format_awake(times)), times)
+
+    def test_broken_lines_are_left_out(self) -> None:
+        text = "1800000000,1800000600,Mouse\n\0\0\0\nnot,numbers,Mouse\n"
+        self.assertEqual(log.parse_awake(text), [log.Awake(NOW, NOW + 600, "Mouse")])
+
+    def test_unknown_answers_are_left_out(self) -> None:
+        text = '[{"key": "Mouse", "answered": 1800000000}, {"key": "Keyboard", "answered": 0}]'
+        self.assertEqual(log.parse_answers(text), {"Mouse": NOW})
+
+    def test_answer_extends_the_own_last_time(self) -> None:
+        mouse = log.Awake(NOW, NOW + 120, "Mouse")
+        headset = log.Awake(NOW, NOW + 120, "Headset")
+        times = log.add_answer([mouse, headset], "Mouse", NOW + 240)
+        self.assertEqual(times, [log.Awake(NOW, NOW + 240, "Mouse"), headset])
+
+    def test_answer_after_a_gap_is_a_new_time(self) -> None:
+        first = log.Awake(NOW, NOW, "Mouse")
+        later = NOW + log.AWAKE_GAP + 1
+        times = log.add_answer([first], "Mouse", later)
+        self.assertEqual(times, [first, log.Awake(later, later, "Mouse")])
+
+    def test_same_answer_changes_nothing(self) -> None:
+        times = [log.Awake(NOW, NOW + 120, "Mouse")]
+        self.assertEqual(log.add_answer(times, "Mouse", NOW + 120), times)
 
 
 class Estimate(unittest.TestCase):
@@ -155,12 +185,14 @@ class Record(unittest.TestCase):
         patches = [
             mock.patch.object(log, "STATE", state),
             mock.patch.object(log, "SAMPLES", state / "samples.csv"),
+            mock.patch.object(log, "AWAKE", state / "awake.csv"),
             mock.patch.object(log, "LOCK", state / "lock"),
         ]
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
         self.samples = state / "samples.csv"
+        self.awake = state / "awake.csv"
 
     def tearDown(self) -> None:
         self.folder.cleanup()
@@ -172,9 +204,20 @@ class Record(unittest.TestCase):
         self.assertEqual(self.samples.read_text(), "1800000000,d,80,Mouse\n1800000120,d,79,Mouse\n")
 
     def test_drops_old_samples(self) -> None:
-        self.samples.write_text(f"{int(NOW - 61 * DAY)},d,90,Mouse\n{int(NOW - DAY)},d,85,Mouse\n")
+        self.samples.write_text(f"{int(NOW - (log.KEEP_DAYS + 1) * DAY)},d,90,Mouse\n{int(NOW - DAY)},d,85,Mouse\n")
         log.record([log.Sample(NOW, "Mouse", 80, "d")], NOW)
         self.assertEqual(self.samples.read_text(), f"{int(NOW - DAY)},d,85,Mouse\n1800000000,d,80,Mouse\n")
+
+    def test_records_times_awake(self) -> None:
+        log.record_awake({"Mouse": NOW + 0.4}, NOW)
+        log.record_awake({"Mouse": NOW + 120.7}, NOW + 121)
+        self.assertEqual(self.awake.read_text(), "1800000000,1800000120,Mouse\n")
+
+    def test_drops_old_times_awake(self) -> None:
+        old = int(NOW - (log.KEEP_DAYS + 1) * DAY)
+        self.awake.write_text(f"{old},{old},Mouse\n")
+        log.record_awake({"Mouse": NOW}, NOW)
+        self.assertEqual(self.awake.read_text(), "1800000000,1800000000,Mouse\n")
 
 
 if __name__ == "__main__":
