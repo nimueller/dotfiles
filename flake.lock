@@ -20,6 +20,26 @@
         "type": "github"
       }
     },
+    "music-player": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796682943,
+        "narHash": "sha256-8UC+tkJ3v30GRUOEB5FhF3tmOvTG2FDWcNgPS9GmiAM=",
+        "owner": "nimueller",
+        "repo": "music-player",
+        "rev": "3d77d5e9afb78d84b9cd1908ee20744c8fb57ce3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nimueller",
+        "repo": "music-player",
+        "type": "github"
+      }
+    },
     "nix-flatpak": {
       "locked": {
         "lastModified": 1790428548,
@@ -75,6 +95,7 @@
     "root": {
       "inputs": {
         "home-manager": "home-manager",
+        "music-player": "music-player",
         "nix-flatpak": "nix-flatpak",
         "nix-index-database": "nix-index-database",
         "nixpkgs": "nixpkgs"

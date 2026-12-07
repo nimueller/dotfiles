@@ -1,5 +1,3 @@
-local music = require("music")
-
 hl.window_rule({
     name = "floating-windows",
     match = { float = true },
@@ -9,9 +7,15 @@ hl.window_rule({
 })
 
 -- Special workspaces
-for _, rule in ipairs(music.rules) do
-    hl.window_rule(rule)
-end
+-- The music player (SUPER + S), from the flake input music-player
+hl.window_rule({ match = { class = "^music-player$" }, workspace = "special:music silent" })
+-- Pear Desktop plays for it and has to stay open: YouTube Music sometimes
+-- stopped playing in a hidden window. Nothing shows this workspace until the
+-- player focuses the window, e.g. to sign in.
+hl.window_rule({
+    match = { class = "^com\\.github\\.th[-_]ch\\.youtube[-_]music$" },
+    workspace = "special:pear silent",
+})
 hl.window_rule({ match = { class = "discord" }, workspace = "special:chat silent" })
 hl.window_rule({
     match = { class = "org.keepassxc.KeePassXC" },

@@ -22,6 +22,13 @@
       url = "github:nix-community/nix-index-database";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # The music player, with Pear Desktop as its backend
+    # (home-manager/desktop); following nixpkgs, it uses the same Pear as
+    # the one installed there
+    music-player = {
+      url = "github:nimueller/music-player";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -30,6 +37,7 @@
       home-manager,
       nix-flatpak,
       nix-index-database,
+      music-player,
       ...
     }:
     let
@@ -57,7 +65,10 @@
         }:
         home-manager.lib.homeManagerConfiguration {
           pkgs = pkgsFor system;
-          extraSpecialArgs = { inherit username; };
+          extraSpecialArgs = {
+            inherit username;
+            music-player = music-player.packages.${system}.default;
+          };
           modules = [
             ./options
             nix-index-database.homeModules.nix-index
