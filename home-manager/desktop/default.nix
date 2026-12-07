@@ -2,6 +2,7 @@
   config,
   pkgs,
   lib,
+  music-player,
   ...
 }:
 let
@@ -201,15 +202,18 @@ in
       };
 
       # Pear Desktop (Nix) as "YouTube Music", like its window title: the
-      # launcher, the sound menu and the window details take the name from
-      # here. Same id as the package's entry; ~/.nix-profile comes before /usr
-      # in XDG_DATA_DIRS, so this one wins.
+      # sound menu and the window details take the name from here. Same id as
+      # the package's entry; ~/.nix-profile comes before /usr in
+      # XDG_DATA_DIRS, so this one wins. Not in the launcher: the music
+      # player starts Pear with its script, and Pear's window stays on a
+      # hidden workspace (config/hypr/windowrules.lua).
       "com.github.th-ch.youtube-music" = {
         name = "YouTube Music";
         comment = "YouTube Music Desktop App - including custom plugins";
         exec = "pear-desktop";
         icon = "pear-desktop";
         categories = [ "AudioVideo" ];
+        noDisplay = true;
         settings.StartupWMClass = "com.github.th-ch.youtube-music";
       };
     };
@@ -326,6 +330,7 @@ in
       claude-code
       naps2 # scanning
       pear-desktop # YouTube Music (Electron: software rendering)
+      music-player # its interface, with Pear as the backend (flake input)
       my-pkgs.phones-in-files # the phones in Files' sidebar (config/quickshell/menus/kdeconnect.py)
 
       # Gnome GUI apps
