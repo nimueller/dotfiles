@@ -4,8 +4,9 @@ on:
   schedule:
     - cron: '0 0 * * 0' # runs weekly on Sunday at 00:00
 
-# Updates flake.lock in a pull request, builds the configurations from it
-# and merges it when they all build; otherwise the pull request stays open
+# Updates flake.lock in a pull request, builds the configurations from it,
+# runs check.sh with the tools from it, and merges it when all of that
+# passes; otherwise the pull request stays open
 # with a comment, so the failure shows, and main keeps the previous lock
 # until it's fixed. The next run updates the same pull request. A
 # vulnerability scan comments which known vulnerabilities the update fixes
@@ -25,12 +26,12 @@ jobs:
       pr: ${{ steps.update.outputs.pull-request-number }}
     steps:
       - name: 🔍 Checkout repository
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: 🔡 Install Nix
-        uses: cachix/install-nix-action@v31
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       - name: 🩹 Update flake.lock in a pull request
         id: update
-        uses: DeterminateSystems/update-flake-lock@v24
+        uses: DeterminateSystems/update-flake-lock@a2bbe0274e3a0c4194390a1e445f734c597ebc37 # v24
         with:
           branch: update-flake-lock
           pr-title: "🩹 Update flake.lock"
@@ -55,7 +56,9 @@ jobs:
     needs: update
     if: needs.update.outputs.pr != ''
     strategy:
-      fail-fast: true
+      # All configurations build to the end, so a failure shows whether one
+      # or all of them are broken.
+      fail-fast: false
       matrix:
         include:
           - config: desktop
@@ -69,17 +72,34 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - name: 🧹 Free disk space (the desktop closure is large)
-        uses: jlumbroso/free-disk-space@v1.3.1
+        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
         with:
           tool-cache: true
       - name: 🔍 Checkout the updated lock
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: update-flake-lock
       - name: 🔡 Install Nix
-        uses: cachix/install-nix-action@v31
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       - name: 🏗️ Build ${{ matrix.config }}
         run: nix build --print-build-logs ".#homeConfigurations.${{ matrix.config }}.activationPackage"
+
+  # check.sh takes its tools from flake.lock, so an update may bring
+  # formatters or linters with new rules. install.yml doesn't run on the
+  # update: pushes with the GITHUB_TOKEN start no other workflows.
+  check:
+    needs: update
+    if: needs.update.outputs.pr != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: 🔍 Checkout the updated lock
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: update-flake-lock
+      - name: 🔡 Install Nix
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+      - name: 🧹 Format and lint (check.sh)
+        run: ./check.sh
 
   # vulnix scans the desktop configuration (a superset of headless) before
   # and after the update, with the same vulnerability data, and comments the
@@ -96,20 +116,20 @@ jobs:
       CONFIG: desktop
     steps:
       - name: 🧹 Free disk space (the desktop closure is large)
-        uses: jlumbroso/free-disk-space@v1.3.1
+        uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be # v1.3.1
         with:
           tool-cache: true
       - name: 🔍 Checkout the current lock
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           path: old
       - name: 🔍 Checkout the updated lock
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: update-flake-lock
           path: new
       - name: 🔡 Install Nix
-        uses: cachix/install-nix-action@v31
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
       - name: 🛡️ Scan before and after the update
         run: |
           scan() {
@@ -133,7 +153,7 @@ jobs:
           gh pr comment "$PR" --body-file comment.md
 
   merge:
-    needs: [update, build, scan]
+    needs: [update, build, check, scan]
     if: always() && needs.update.outputs.pr != ''
     runs-on: ubuntu-latest
     env:
@@ -141,11 +161,11 @@ jobs:
       GH_REPO: ${{ github.repository }}
       PR: ${{ needs.update.outputs.pr }}
     steps:
-      - name: 🚀 Merge, everything builds
-        if: needs.build.result == 'success'
+      - name: 🚀 Merge, everything builds and passes the checks
+        if: needs.build.result == 'success' && needs.check.result == 'success'
         run: gh pr merge "$PR" --squash --delete-branch
-      - name: 💬 Keep open, something doesn't build
-        if: needs.build.result != 'success'
+      - name: 💬 Keep open, something doesn't build or fails the checks
+        if: needs.build.result != 'success' || needs.check.result != 'success'
         run: |
           gh pr comment "$PR" \
-            --body "Not merged: a configuration failed to build (${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
+            --body "Not merged: a configuration failed to build or check.sh failed (${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})."
