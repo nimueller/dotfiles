@@ -116,6 +116,40 @@ PanelWindow {
             monitor: bar.monitor
         }
 
+        // The shown workspace has a maximized window (SUPER + M), which
+        // otherwise looks like a lone tiled one; click to restore it
+        BarChip {
+            id: maximized
+
+            readonly property var window: {
+                const toplevels = bar.monitor?.activeWorkspace?.toplevels.values ?? [];
+                return toplevels.find(t => t.lastIpcObject?.fullscreen === maximized.maximizedMode) ?? null;
+            }
+            readonly property int maximizedMode: 1 // Hyprland's fullscreen state: 1 maximized, 2 fullscreen
+
+            visible: !!window
+            accent: Theme.teal
+            text: `${Theme.glyph(0xf05af)}  ${I18n.tr("Maximized")}` // 󰖯
+            onClicked: {
+                const address = `address:0x${window.address}`;
+                Hyprland.dispatch(`hl.dsp.focus({ window = "${address}" })`);
+                Hyprland.dispatch(`hl.dsp.window.fullscreen({ mode = "maximized", action = "unset" })`);
+            }
+
+            // A window's fullscreen state is only in its IPC data, which
+            // Quickshell doesn't read again on its own when it changes
+            Connections {
+                target: Hyprland
+
+                function onRawEvent(event) {
+                    const changesState = ["fullscreen", "openwindow", "movewindowv2"];
+                    if (changesState.includes(event.name)) {
+                        Hyprland.refreshToplevels();
+                    }
+                }
+            }
+        }
+
         BarLabel {
             Layout.maximumWidth: 700
             Layout.leftMargin: 4
