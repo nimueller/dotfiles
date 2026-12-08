@@ -23,6 +23,12 @@ Exceptions:
   that applies, but only for that one change.
 - Changes that only touch `README.md` go directly to `main`, without a branch
   or pull request. The rules on private data below still apply.
+- Changes that only touch `flake.lock` and update single inputs (e.g. one of
+  my own repositories) also go directly to `main`, but only after what uses
+  them has been built and reloaded locally from that lock (for the dotfiles
+  `home-manager switch`), so `main` doesn't break. A full update of all
+  inputs or of `nixpkgs` still needs a pull request, so CI builds it first
+  (in the dotfiles, the weekly update workflow does that).
 
 ## Without a remote: commit directly
 
