@@ -113,6 +113,8 @@ curl -L https://raw.githubusercontent.com/nimueller/dotfiles/main/install.sh | b
 - [ ] Laptop and touch mode on real hardware (lid switch, squeekboard in Brave, Wi-Fi)
 - [ ] Remove `charging-batteries.py` (and its part in `Batteries.qml`) once UPower is newer than 1.91.5; a notification
   says when
+- [ ] Binary cache for aarch64 (e.g. Cachix, filled by a workflow on an ARM runner): every `nixpkgs` update rebuilds
+  the music player's Rust crates on the device
 
 Ideas:
 
