@@ -1,8 +1,12 @@
-source ~/.p10k.zsh
-
 autoload -Uz add-zsh-hook
 
 export EDITOR=nvim
+
+# zsh-autosuggestions wraps every widget at the first prompt, about 0.8 ms
+# each. The vi widgets are only used in vi mode, which isn't on; of those
+# bound in the emacs keymap, only vi-join (Ctrl+X Ctrl+J) changes the line,
+# whose suggestion then updates at the next key instead.
+ZSH_AUTOSUGGEST_IGNORE_WIDGETS+=('vi-*')
 
 # Ctrl+F: cd into a directory below this one, picked with fzf
 function fzd() {
@@ -25,7 +29,12 @@ alias fzf='fzf --reverse'
 alias upgrade="yay -Syu ; reboot-check"
 alias cleanup="sudo pacman -Qdtq | sudo pacman -Rns -"
 
-if command -v kitten >/dev/null 2>&1 && [ "$TERM" = "xterm-kitty" ]; then
+# The ssh kitten only works in a shell of a local kitty window. TERM alone
+# isn't enough: ssh carries xterm-kitty to the remote host, where these
+# dotfiles would alias ssh to a kitten that refuses to run, so a second hop
+# from there failed. KITTY_WINDOW_ID marks a kitty window, and SSH_CONNECTION
+# a shell on the far side of ssh, which uses plain ssh for further hops.
+if command -v kitten >/dev/null 2>&1 && [ -n "$KITTY_WINDOW_ID" ] && [ -z "$SSH_CONNECTION" ]; then
     alias ssh="kitten ssh"
 fi
 

@@ -26,6 +26,10 @@
 #     so an update only installs them
 # 12. Corsair: the logged-in user may talk to Corsair's wireless receivers,
 #     so the battery menu shows their headsets' and mice's batteries
+# 13. home CA: the system trusts the CA of one's own servers, kept on the
+#     machine in ~/.config/home-ca.crt, not in the repo
+# 14. WireGuard DNS: a tunnel that carries all traffic answers all names,
+#     too (wireguard-dns.sh)
 # shellcheck disable=SC2024 # the redirects only give pacman's questions the terminal
 dir=$(dirname "$(readlink -f "$0")")
 
@@ -39,6 +43,9 @@ docker_ip=127.0.0.1
 root_scripts=/usr/local/lib
 units=/etc/systemd/system
 rules_dir=/etc/udev/rules.d
+home_ca=$HOME/.config/home-ca.crt
+home_ca_anchor=/etc/ca-certificates/trust-source/anchors/home-ca.crt
+wireguard_dns=/etc/NetworkManager/dispatcher.d/60-wireguard-dns
 
 # ask "question" -> true for yes
 ask() {
@@ -649,6 +656,43 @@ setup_corsair() {
     fi
 }
 
+# Its servers' certificates (e.g. a Flatpak mirror's, home-manager/desktop/
+# flatpak.nix) then count for curl, Flatpak and GNOME Software. Brave, a
+# Flatpak, has a store of its own: home-manager adds the CA there.
+setup_home_ca() {
+    echo "== Home CA"
+    if [ ! -f "$home_ca" ]; then
+        echo "No $home_ca, skipping"
+        return
+    fi
+    if cmp -s "$home_ca" "$home_ca_anchor"; then
+        echo "The system already trusts the home CA"
+        return
+    fi
+    if ask "Trust the CA in $home_ca for the whole system?"; then
+        sudo install -m 644 "$home_ca" "$home_ca_anchor"
+        sudo update-ca-trust
+    fi
+}
+
+# NetworkManager runs it when a connection comes up; it changes only
+# WireGuard connections that carry all traffic (wireguard-dns.sh)
+setup_wireguard_dns() {
+    echo "== WireGuard DNS"
+    if ! has_command nmcli; then
+        echo "NetworkManager isn't installed, skipping"
+        return
+    fi
+    if [ -f "$wireguard_dns" ]; then
+        sudo install -m 755 "$dir/wireguard-dns.sh" "$wireguard_dns"
+        echo "A WireGuard tunnel for all traffic already answers all names"
+        return
+    fi
+    if ask "Send all DNS lookups through a WireGuard tunnel that carries all traffic?"; then
+        sudo install -m 755 "$dir/wireguard-dns.sh" "$wireguard_dns"
+    fi
+}
+
 main() {
     if ! has_command pacman; then
         echo "Not on Arch Linux. Install the equivalents of packages/session.txt yourself."
@@ -668,7 +712,9 @@ main() {
         setup_touch_screen \
         setup_touchpad \
         setup_update_downloads \
-        setup_corsair; do
+        setup_corsair \
+        setup_home_ca \
+        setup_wireguard_dns; do
         echo ''
         "$step"
     done

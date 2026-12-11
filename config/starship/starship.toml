@@ -1,0 +1,93 @@
+# starship, the zsh prompt: two lines, a blank line between prompts, in the
+# style powerlevel10k's "lean" prompt had before. config/zsh/prompt.zsh adds
+# the transient prompt and the directory's icon.
+
+add_newline = true
+# The right-hand side on the first line: zsh's RPROMPT would put it on the
+# last one, so the fill module pads the first line up to it
+format = """
+$os${env_var.STARSHIP_DIR_ICON}$directory$git_branch$git_state$git_status\
+$fill\
+$status$cmd_duration$jobs$direnv$nix_shell$python$time\
+$line_break$character"""
+
+[fill]
+symbol = " "
+
+[os]
+disabled = false
+format = "[$symbol]($style) "
+style = "bold 255"
+
+[os.symbols]
+Arch = ""
+
+[directory]
+style = "bold 39"
+truncation_length = 4
+truncate_to_repo = false
+read_only = " 󰌾"
+
+[git_branch]
+symbol = " "
+format = "on [$symbol$branch]($style) "
+style = "76"
+
+# The directory's icon, set at each cd by config/zsh/prompt.zsh
+[env_var.STARSHIP_DIR_ICON]
+format = "[$env_value ]($style)"
+style = "31"
+
+[git_state]
+style = "196"
+
+[git_status]
+format = "([$ahead_behind$conflicted$stashed$staged$modified$untracked]($style) )"
+style = "178"
+ahead = "⇡${count}"
+behind = "⇣${count}"
+diverged = "⇣${behind_count}⇡${ahead_count}"
+conflicted = "~${count}"
+stashed = "*${count} "
+staged = "+${count} "
+modified = "!${count} "
+untracked = "?${count} "
+
+[character]
+success_symbol = "[❯](76)"
+error_symbol = "[❯](196)"
+vimcmd_symbol = "[❮](76)"
+
+[status]
+disabled = false
+format = "[✘ $status]($style) "
+style = "160"
+
+[cmd_duration]
+min_time = 3000
+format = "took [$duration]($style) "
+style = "101"
+
+[jobs]
+style = "70"
+
+[direnv]
+disabled = false
+format = "[▼]($style) "
+style = "178"
+
+[nix_shell]
+format = "[$symbol$state]($style) "
+style = "74"
+
+[python]
+format = "[($virtualenv)]($style) "
+style = "37"
+detect_extensions = []
+detect_files = []
+
+[time]
+disabled = false
+format = "at [ $time]($style)"
+style = "66"
+time_format = "%T"

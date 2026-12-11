@@ -40,6 +40,8 @@ New scripts and rewrites follow these rules:
   - `system/bluetooth-address.sh`, `system/power-saver-cpu.sh` and
     `system/download-updates.sh` run as root from `/usr/local/lib`, outside
     of Nix.
+  - `system/wireguard-dns.sh` runs as root from NetworkManager's
+    dispatcher, outside of Nix, too.
     The exception is `system/touchpad-edge-motion.py`: it has to read binary
     input events, and its step in `setup.sh` runs after the session packages.
   - `pkgs/scripts/lock-screen.sh` is the lock screen: it stays as it is unless
@@ -120,3 +122,21 @@ remove a TODO that's done, or when asked to.
 The rules in `config/claude/CLAUDE.md` apply (branches and pull requests, PR
 description, no private data). Write comments, docs and commit messages in
 English, and don't name the owner's own apps, games or hardware in them.
+
+Commit subjects and PR titles follow one schema, `Area: what changes`:
+
+- **Area**: the part of the setup the change is about, as the user knows it,
+  e.g. `Shell`, `Bar`, `Battery menu`, `Power menu`, `Calendar`, `Updates`,
+  `Flatpak`, `Wake-on-LAN`, `README`, `Claude`. Not a file or command name
+  (`Wake-on-LAN`, not `wake-pc`).
+- **What changes**: a short phrase in lowercase (names keep their case),
+  without a final period, that says what the change does or brings, e.g.
+  `Shell: load the zsh plugins from compiled .zwc files`,
+  `Battery menu: list wireless devices while they charge`.
+- A pull request's title is the subject of its commit. Pull requests are
+  squash-merged, and GitHub takes the subject of a single commit, not the
+  title, so the commit has to have it already.
+
+Exceptions: the weekly lock update (`🩹 Update flake.lock`), single
+flake input updates (`Update the player's flake input to …`) and
+Dependabot's `Bump …` keep their own form.

@@ -11,6 +11,7 @@
 }:
 let
   my-pkgs = import ../../pkgs { inherit pkgs; };
+  certutil = lib.getExe' pkgs.nss.tools "certutil";
 
   # The sandboxes can't see the Nix store, so they get read access to these
   # files in the dotfiles themselves, linked directly (activation below)
@@ -23,10 +24,14 @@ let
   # bundles into a signed Flatpak repo, so they update like the rest. Its
   # .flatpakrepo (URL and signing key) is this machine's, not in the repo:
   #   curl -o ~/.config/flatpak-mirror.flatpakrepo https://<server>/mirror.flatpakrepo
-  # Without that file the remote and these apps are left out of the install
-  # (nix-flatpak goes on with the others). The mirror carries x86_64 builds.
+  # A service of its own adds the remote and installs these apps, and only
+  # when that file exists (flatpak-mirror below). nix-flatpak can't leave
+  # them out: its install script stops at the first remote it can't add,
+  # so a missing file would also hold back every Flathub app. The mirror
+  # carries x86_64 and aarch64 builds, so an app listed here has to publish
+  # bundles for both. The daily update covers them, as it does every remote.
   mirrorRepo = "${config.xdg.configHome}/flatpak-mirror.flatpakrepo";
-  mirrorApps = lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
+  mirrorApps = [
     "ai.storyteller.pdfcraft" # PdfCraft
   ];
 
@@ -58,8 +63,6 @@ let
     allowed_extensions = [ "keepassxc-browser@keepassxc.org" ];
   };
 
-  # A declared Flatpak is its id, or an attribute set with appId and origin
-  appIdOf = package: if builtins.isString package then package else package.appId;
 in
 {
   services.flatpak = {
@@ -69,11 +72,7 @@ in
         name = "flathub";
         location = "https://dl.flathub.org/repo/flathub.flatpakrepo";
       }
-    ]
-    ++ lib.optional (mirrorApps != [ ]) {
-      name = "mirror";
-      location = mirrorRepo;
-    };
+    ];
     packages = [
       "app.zen_browser.zen" # Zen browser
       "com.brave.Browser"
@@ -86,11 +85,7 @@ in
     ++ lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
       "com.vysp3r.ProtonPlus" # Proton versions for Steam and Lutris
       "com.yubico.yubioath" # Yubico Authenticator
-    ]
-    ++ map (appId: {
-      inherit appId;
-      origin = "mirror";
-    }) mirrorApps;
+    ];
     overrides = {
       # No app gets the network unless it's let in here (or in Flatseal),
       # also ones installed by hand: what an app is given can't leave the
@@ -143,27 +138,58 @@ in
   # KeePassXC uses it as it is and never removes it
   systemd.user.tmpfiles.rules = [ "d %t/app/org.keepassxc.KeePassXC 0700 - - -" ];
 
-  # After an NVIDIA driver update the update's `flatpak update` still sees
-  # the old kernel module; this installs the matching GL extension once the
-  # new one is loaded, instead of at the next daily update
-  # (pkgs/scripts/flatpak-nvidia-gl.py). Tried again while the network isn't
-  # up yet after login.
-  systemd.user.services.flatpak-nvidia-gl = {
-    Unit = {
-      Description = "Flatpak GL extension for the loaded NVIDIA driver";
-      After = [ "graphical-session.target" ];
-      StartLimitIntervalSec = "1h";
-      StartLimitBurst = 5;
+  systemd.user.services = {
+    # After an NVIDIA driver update the update's `flatpak update` still sees
+    # the old kernel module; this installs the matching GL extension once the
+    # new one is loaded, instead of at the next daily update
+    # (pkgs/scripts/flatpak-nvidia-gl.py). Tried again while the network isn't
+    # up yet after login.
+    flatpak-nvidia-gl = {
+      Unit = {
+        Description = "Flatpak GL extension for the loaded NVIDIA driver";
+        After = [ "graphical-session.target" ];
+        StartLimitIntervalSec = "1h";
+        StartLimitBurst = 5;
+      };
+      Service = {
+        Type = "oneshot";
+        ExecStart = lib.getExe my-pkgs.flatpak-nvidia-gl;
+        Restart = "on-failure";
+        RestartSec = "2min";
+        # flatpak from the system (pacman), notify-send from Nix
+        Environment = "PATH=${lib.makeBinPath [ pkgs.libnotify ]}:/usr/bin";
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
     };
-    Service = {
-      Type = "oneshot";
-      ExecStart = lib.getExe my-pkgs.flatpak-nvidia-gl;
-      Restart = "on-failure";
-      RestartSec = "2min";
-      # flatpak from the system (pacman), notify-send from Nix
-      Environment = "PATH=${lib.makeBinPath [ pkgs.libnotify ]}:/usr/bin";
+
+    # The mirror's remote and apps (mirrorApps above), skipped without its
+    # .flatpakrepo. Installing an installed app only skips it, so this runs at
+    # every login and switch. Tried again while the network isn't up yet.
+    flatpak-mirror = {
+      Unit = {
+        Description = "Flatpak apps from the release bundle mirror";
+        After = [
+          "graphical-session.target"
+          "flatpak-managed-install.service"
+        ];
+        ConditionPathExists = mirrorRepo;
+        StartLimitIntervalSec = "1h";
+        StartLimitBurst = 5;
+      };
+      Service = {
+        Type = "oneshot";
+        ExecStart = pkgs.writeShellScript "flatpak-mirror" ''
+          set -eu
+          flatpak remote-add --user --if-not-exists mirror ${lib.escapeShellArg mirrorRepo}
+          flatpak install --user --noninteractive mirror ${lib.escapeShellArgs mirrorApps}
+        '';
+        Restart = "on-failure";
+        RestartSec = "2min";
+        # flatpak from the system (pacman), as for the GL extension above
+        Environment = "PATH=/usr/bin";
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
     };
-    Install.WantedBy = [ "graphical-session.target" ];
   };
 
   # Brave's flags file and the browsers' KeePassXC entries, inside their
@@ -179,8 +205,23 @@ in
     run install -m 644 ${zenHost} "$zen_hosts/${nativeHostFile}"
   '';
 
-  # For pkg-sync
-  xdg.configFile."pkg-sync/flatpaks".text = lib.concatMapStrings (
-    package: "${appIdOf package}\n"
-  ) config.services.flatpak.packages;
+  # The CA of one's own servers (system/setup.sh) in Brave's certificate
+  # store too: the Flatpak doesn't read the system's. The store is created
+  # here if Brave hasn't run yet; adding the CA again only renews it.
+  home.activation.braveHomeCa = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    ca=${config.xdg.configHome}/home-ca.crt
+    nssdb=$HOME/.var/app/com.brave.Browser/data/pki/nssdb
+    if [ -f "$ca" ]; then
+      run mkdir -p "$nssdb"
+      if [ ! -f "$nssdb/cert9.db" ]; then
+        run ${certutil} -N --empty-password -d "sql:$nssdb"
+      fi
+      run ${certutil} -A -n "Home CA" -t "C,," -i "$ca" -d "sql:$nssdb"
+    fi
+  '';
+
+  # For pkg-sync: the mirror's apps count as declared, too
+  xdg.configFile."pkg-sync/flatpaks".text = lib.concatMapStrings (appId: "${appId}\n") (
+    map (package: package.appId) config.services.flatpak.packages ++ mirrorApps
+  );
 }

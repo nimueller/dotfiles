@@ -15,6 +15,25 @@ let
     url = "https://github.com/web-flow.gpg";
     hash = "sha256-bor2h/YM8/QDFRyPsbJuleb55CTKYMyPN4e9RGaj74Q=";
   };
+
+  # A copy of a zsh plugin with every script compiled to a .zwc next to it,
+  # which zsh loads instead of parsing the script. Plugins can't write them
+  # into the read-only store themselves, so each new shell parsed them again
+  # (oh-my-zsh's files alone took about 0.25 s). Compiled by the zsh that runs
+  # them, as a .zwc only fits the version that wrote it.
+  zcompiled =
+    package:
+    pkgs.runCommand "${package.name}-zcompiled"
+      {
+        nativeBuildInputs = [ config.programs.zsh.package ];
+      }
+      ''
+        # -L: a copied symlink would lead back to the uncompiled original
+        cp -rL ${package} $out
+        chmod -R u+w $out
+        find $out -type f \( -name '*.zsh' -o -name '*.zsh-theme' -o -name 'oh-my-zsh.sh' \) \
+          -exec zsh -fc 'for script in "$@"; do zcompile "$script"; done' zcompile {} +
+      '';
 in
 {
   # Basic Home Manager settings
@@ -57,7 +76,6 @@ in
     ];
 
     file = {
-      ".p10k.zsh".source = dotfilesLink "config/zsh/p10k.zsh";
       # Claude Code's instructions for every project
       ".claude/CLAUDE.md".source = dotfilesLink "config/claude/CLAUDE.md";
       # Its settings (theme, plugins); `claude plugin enable`/`disable` and
@@ -80,43 +98,43 @@ in
         share = true;
       };
       autosuggestion.enable = true;
-      syntaxHighlighting.enable = true;
-      oh-my-zsh = {
+      syntaxHighlighting = {
         enable = true;
-        plugins = [
-          "colored-man-pages"
-          "docker"
-          "fzf"
-          "git"
-          "sudo"
-          "colorize"
-        ];
-        # The completion cache in ~/.cache instead of a .zcompdump-<host>-<version>
-        # in ~ for every host and zsh version
-        extraConfig = ''
-          ZSH_COMPDUMP="$ZSH_CACHE_DIR/zcompdump-$ZSH_VERSION"
-        '';
+        package = zcompiled pkgs.zsh-syntax-highlighting;
       };
+      # compinit runs in oh-my-zsh.zsh, which needs its fpath first
+      completionInit = "";
       plugins = [
-        {
-          name = "powerlevel10k";
-          src = pkgs.zsh-powerlevel10k;
-          file = "share/zsh-powerlevel10k/powerlevel10k.zsh-theme";
-        }
         # Tab completes through fzf, with a preview (zstyles in
         # init-content.zsh). Plugins load after oh-my-zsh's compinit, which
         # fzf-tab needs.
         {
           name = "fzf-tab";
-          src = pkgs.zsh-fzf-tab;
+          src = zcompiled pkgs.zsh-fzf-tab;
           file = "share/fzf-tab/fzf-tab.plugin.zsh";
         }
       ];
-      # After the integrations at the default 1000 (nix-index, direnv): an
-      # alias like `cat` would otherwise be expanded inside the functions they
-      # define, e.g. bat printing command-not-found's message with a frame
-      initContent = lib.mkOrder 1050 (builtins.readFile ../../config/zsh/init-content.zsh);
+      initContent = lib.mkMerge [
+        # oh-my-zsh's libraries and plugins, without its loader; where Home
+        # Manager's oh-my-zsh module put it
+        (lib.mkOrder 800 ''
+          ZSH=${zcompiled pkgs.oh-my-zsh}/share/oh-my-zsh
+          ${builtins.readFile ../../config/zsh/oh-my-zsh.zsh}
+        '')
+        # After the integrations at the default 1000 (nix-index, direnv): an
+        # alias like `cat` would otherwise be expanded inside the functions they
+        # define, e.g. bat printing command-not-found's message with a frame
+        (lib.mkOrder 1050 (builtins.readFile ../../config/zsh/init-content.zsh))
+        # After `starship init zsh` (Home Manager's starship module, at 1000):
+        # the transient prompt keeps the prompt starship set
+        (lib.mkOrder 1060 (builtins.readFile ../../config/zsh/prompt.zsh))
+      ];
     };
+
+    # The prompt: a compiled program instead of powerlevel10k's zsh code, which
+    # took about 0.3 s of each start. Its config is linked from the repository
+    # (symlinks.nix), so `settings` stays empty.
+    starship.enable = true;
 
     # `j <part of a path>` jumps to the best match of the visited directories
     # (the command autojump had)

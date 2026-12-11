@@ -12,9 +12,11 @@ on:
 
 jobs:
   claude-review:
-    # Not for pushes of Claude itself ("@claude fix ..." in claude.yml): the
-    # action refuses runs started by a bot and the check would fail
-    if: github.actor != 'claude[bot]'
+    # Not for runs started by a bot, which the action refuses, so the check
+    # would fail: pushes of Claude itself ("@claude fix ..." in claude.yml)
+    # and Dependabot's version bumps, which also don't get the repository's
+    # secrets and leave nothing to review but a version number
+    if: github.actor != 'claude[bot]' && github.actor != 'dependabot[bot]'
     # Optional: Filter by PR author
     # if: |
     #   github.event.pull_request.user.login == 'external-contributor' ||
@@ -30,7 +32,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
 

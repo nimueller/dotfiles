@@ -51,8 +51,10 @@ in
     services = {
       # The bar, launcher, notifications and the volume/brightness OSD come
       # from the resident quickshell daemon (config/quickshell/menus/daemon.qml).
-      # Hyprland starts it; D-Bus activation also starts it (instead of dunst)
-      # when a notification arrives while it isn't running.
+      # Hyprland starts it (toggle.sh daemon --start); D-Bus activation also
+      # starts it (instead of dunst) when a notification arrives while it
+      # isn't running. Only ever as this service: systemd merges starts at the
+      # same time, two qs instances started directly became two bars.
       quickshell-daemon = {
         Unit = {
           Description = "Quickshell bar, launcher, notifications and OSD";
@@ -64,6 +66,11 @@ in
           BusName = "org.freedesktop.Notifications";
           ExecStart = "${quickshell} -n -p ${menus}/daemon.qml";
           Restart = "on-failure";
+          # The apps it starts (launcher, menus) are in its cgroup: a restart
+          # of the daemon mustn't close them
+          KillMode = "process";
+          # As long as toggle.sh gave a stuck instance before
+          TimeoutStopSec = "2s";
         };
       };
 
@@ -314,6 +321,7 @@ in
 
       my-pkgs.stay-awake # keeps the screen awake for Sunshine streams (config/sunshine)
       my-pkgs.sunshine-disconnect # ends the Sunshine stream (config/quickshell/menus/power.qml)
+      my-pkgs.wake-pc # wakes a computer by its name through the FRITZ!Box (secret-tool from libsecret)
       my-pkgs.after-unlock # autostarts that need the keyring (config/hypr/autostart.lua)
       my-pkgs.lock-screen # hyprlock, with the on-screen keyboard in the touch mode
       my-pkgs.lock-media # the media player on the lock screen

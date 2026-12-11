@@ -87,6 +87,9 @@ in
       coreutils
     ]
   );
+  # Wakes a computer of the home network by its name through the FRITZ!Box,
+  # also over the VPN, where a magic packet from here doesn't reach it
+  wake-pc = pythonScript "wake-pc";
   # pgrep comes from the system too
   after-unlock = shellScript "after-unlock" [ ];
   # The lock screen, with the on-screen keyboard in the touch mode and a
