@@ -104,23 +104,8 @@ in
         enable = true;
         package = zcompiled pkgs.zsh-syntax-highlighting;
       };
-      oh-my-zsh = {
-        enable = true;
-        package = zcompiled pkgs.oh-my-zsh;
-        plugins = [
-          "colored-man-pages"
-          "docker"
-          "fzf"
-          "git"
-          "sudo"
-          "colorize"
-        ];
-        # The completion cache in ~/.cache instead of a .zcompdump-<host>-<version>
-        # in ~ for every host and zsh version
-        extraConfig = ''
-          ZSH_COMPDUMP="$ZSH_CACHE_DIR/zcompdump-$ZSH_VERSION"
-        '';
-      };
+      # compinit runs in oh-my-zsh.zsh, which needs its fpath first
+      completionInit = "";
       plugins = [
         {
           name = "powerlevel10k";
@@ -139,6 +124,12 @@ in
       initContent = lib.mkMerge [
         # Before everything else, at the top of .zshrc (p10k's instant prompt)
         (lib.mkBefore (builtins.readFile ../../config/zsh/instant-prompt.zsh))
+        # oh-my-zsh's libraries and plugins, without its loader; where Home
+        # Manager's oh-my-zsh module put it
+        (lib.mkOrder 800 ''
+          ZSH=${zcompiled pkgs.oh-my-zsh}/share/oh-my-zsh
+          ${builtins.readFile ../../config/zsh/oh-my-zsh.zsh}
+        '')
         # After the integrations at the default 1000 (nix-index, direnv): an
         # alias like `cat` would otherwise be expanded inside the functions they
         # define, e.g. bat printing command-not-found's message with a frame
