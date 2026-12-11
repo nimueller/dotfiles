@@ -40,6 +40,8 @@ New scripts and rewrites follow these rules:
   - `system/bluetooth-address.sh`, `system/power-saver-cpu.sh` and
     `system/download-updates.sh` run as root from `/usr/local/lib`, outside
     of Nix.
+  - `system/wireguard-dns.sh` runs as root from NetworkManager's
+    dispatcher, outside of Nix, too.
     The exception is `system/touchpad-edge-motion.py`: it has to read binary
     input events, and its step in `setup.sh` runs after the session packages.
   - `pkgs/scripts/lock-screen.sh` is the lock screen: it stays as it is unless
