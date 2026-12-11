@@ -30,6 +30,8 @@
 #     machine in ~/.config/home-ca.crt, not in the repo
 # 14. WireGuard DNS: a tunnel that carries all traffic answers all names,
 #     too (wireguard-dns.sh)
+# 15. hardware clock: the NTP time is written to it at shutdown, so the next
+#     boot starts with the right time instead of waiting for NTP
 # shellcheck disable=SC2024 # the redirects only give pacman's questions the terminal
 dir=$(dirname "$(readlink -f "$0")")
 
@@ -46,6 +48,8 @@ rules_dir=/etc/udev/rules.d
 home_ca=$HOME/.config/home-ca.crt
 home_ca_anchor=/etc/ca-certificates/trust-source/anchors/home-ca.crt
 wireguard_dns=/etc/NetworkManager/dispatcher.d/60-wireguard-dns
+# Created by systemd-timesyncd once it has synchronized the clock
+timesync_flag=/run/systemd/timesync/synchronized
 
 # ask "question" -> true for yes
 ask() {
@@ -693,6 +697,50 @@ setup_wireguard_dns() {
     fi
 }
 
+install_rtc_sync() {
+    install_unit rtc-sync.service <<UNIT
+[Unit]
+Description=Write the NTP time to the hardware clock at shutdown
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/true
+ExecStop=/bin/sh -c 'test -e $timesync_flag && exec /usr/bin/hwclock --systohc'
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now rtc-sync.service
+}
+
+# The kernel sets the clock from the hardware clock at boot, but nothing
+# writes it back (no RTC_SYSTOHC in Arch's kernels, and timesyncd doesn't).
+# A hardware clock that's off then shows a wrong time until NTP answers,
+# and moves timestamps (journal, closed menus in Menus.qml) when NTP sets it
+# back. Only after a synchronization: writing an unsynchronized time would
+# just keep the wrong one.
+setup_rtc_sync() {
+    echo "== Hardware clock"
+    if [ ! -e /dev/rtc0 ]; then
+        echo "No hardware clock, skipping"
+        return
+    fi
+    if ! is_enabled systemd-timesyncd.service; then
+        echo "systemd-timesyncd doesn't keep the time here, skipping"
+        return
+    fi
+    if is_enabled rtc-sync.service; then
+        install_rtc_sync
+        echo "The NTP time is already written to the hardware clock at shutdown"
+        return
+    fi
+    if ask "Write the NTP time to the hardware clock at every shutdown?"; then
+        install_rtc_sync
+    fi
+}
+
 main() {
     if ! has_command pacman; then
         echo "Not on Arch Linux. Install the equivalents of packages/session.txt yourself."
@@ -714,7 +762,8 @@ main() {
         setup_update_downloads \
         setup_corsair \
         setup_home_ca \
-        setup_wireguard_dns; do
+        setup_wireguard_dns \
+        setup_rtc_sync; do
         echo ''
         "$step"
     done
