@@ -27,11 +27,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796770242,
-        "narHash": "sha256-lMq4A4+4VuQI9nTipoqHrcNnZRyBO5OOWVaEdVwX0og=",
+        "lastModified": 1797009303,
+        "narHash": "sha256-9W+fuX14fQcizCddYtXbdZnwD7bA6r71KtetCijK7A8=",
         "owner": "nimueller",
         "repo": "music-player",
-        "rev": "de44dd3458abe90a280eb6ee9acd4a1530544cba",
+        "rev": "22c924dc03d153c4fa11e03aae557b3ebf49b249",
         "type": "github"
       },
       "original": {
