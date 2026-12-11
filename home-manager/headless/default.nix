@@ -112,10 +112,14 @@ in
           file = "share/fzf-tab/fzf-tab.plugin.zsh";
         }
       ];
-      # After the integrations at the default 1000 (nix-index, direnv): an
-      # alias like `cat` would otherwise be expanded inside the functions they
-      # define, e.g. bat printing command-not-found's message with a frame
-      initContent = lib.mkOrder 1050 (builtins.readFile ../../config/zsh/init-content.zsh);
+      initContent = lib.mkMerge [
+        # Before everything else, at the top of .zshrc (p10k's instant prompt)
+        (lib.mkBefore (builtins.readFile ../../config/zsh/instant-prompt.zsh))
+        # After the integrations at the default 1000 (nix-index, direnv): an
+        # alias like `cat` would otherwise be expanded inside the functions they
+        # define, e.g. bat printing command-not-found's message with a frame
+        (lib.mkOrder 1050 (builtins.readFile ../../config/zsh/init-content.zsh))
+      ];
     };
 
     # `j <part of a path>` jumps to the best match of the visited directories
