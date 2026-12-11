@@ -5,7 +5,8 @@
 #       kdeconnect, network, notifications, overview, power, scan, settings,
 #       system, window, launcher or clipboard
 #   toggle.sh daemon|overview --start|--restart
-#       start a resident process (Hyprland), or restart it to apply changes
+#       start a resident process (Hyprland), or restart it to apply changes;
+#       the daemon through systemd (quickshell-daemon.service)
 # All of them are part of the resident daemon.qml, so they open without
 # starting quickshell. The menus (<menu>.qml) are only created while open
 # (Menus.qml); the launcher, the clipboard history and the notification
@@ -59,19 +60,35 @@ stop_instance() {
     fi
 }
 
-# The daemon and the overview are resident processes; overview.qml is one of
-# its own (GPU rendering, see there)
-run_resident() {
-    local qml=$dir/$menu.qml
+# The daemon only ever runs as quickshell-daemon.service (home-manager/desktop):
+# D-Bus activation starts it, too, when a notification comes before Hyprland's
+# start, and systemd makes starts at the same time one. qs -n doesn't: an
+# instance only counts once it's registered, a second or so after its start,
+# and both came up as two bars.
+run_daemon() {
+    case $option in
+        --start)
+            exec systemctl --user start quickshell-daemon.service
+            ;;
+        --restart)
+            exec systemctl --user restart quickshell-daemon.service
+            ;;
+        *)
+            fail_usage
+            ;;
+    esac
+}
+
+# The overview is a resident process of its own (GPU rendering, see
+# overview.qml)
+run_overview() {
+    local qml=$dir/overview.qml
     case $option in
         --start) ;;
         --restart)
             stop_instance "$qml"
             ;;
         "")
-            if [[ $menu != overview ]]; then
-                fail_usage
-            fi
             exec hyprctl dispatch 'hl.dsp.event("quickshell-overview")' >/dev/null
             ;;
         *)
@@ -82,8 +99,11 @@ run_resident() {
 }
 
 case $menu in
-    overview | daemon)
-        run_resident
+    daemon)
+        run_daemon
+        ;;
+    overview)
+        run_overview
         ;;
     launcher | clipboard | notifications)
         exec "$dir/ipc.sh" "$menu" toggle

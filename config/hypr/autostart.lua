@@ -5,11 +5,11 @@ local polkitAgent = "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
 local polkitMissing = "notify-send 'Polkit authentication agent not found'"
     .. " 'Point its path in ~/.config/hypr/autostart.lua to the installed agent.'"
 -- The systemd services of the graphical session (home-manager/desktop) need
--- the session's environment first
-local sessionEnvironment = "WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE"
-local startSession = "dbus-update-activation-environment --systemd "
-    .. sessionEnvironment
-    .. " && systemctl --user start hyprland-session.target"
+-- the session's environment first. All of it: the quickshell daemon is one of
+-- them, and the apps it starts (launcher, menus) inherit its environment, the
+-- cursor theme and PATH included.
+local importEnvironment = "dbus-update-activation-environment --systemd --all"
+local startSession = importEnvironment .. " && systemctl --user start hyprland-session.target"
 
 -- Start `command` unless the command line of a process of ours starts with
 -- `program` (pgrep -f). Anchored, as the check's own shell has `command` in
@@ -40,8 +40,9 @@ function M.daemons()
     daemon(polkitAgent, polkitAgent .. " || " .. polkitMissing)
     daemon("wl-paste --watch cliphist", "wl-paste --watch cliphist store")
     daemon("sunshine", "sunshine")
-    -- Bar, launcher, notifications, OSD; and SUPER + W. Only one of each.
-    hl.exec_cmd(menus .. "toggle.sh daemon --start")
+    -- Bar, launcher, notifications, OSD (a systemd service, see toggle.sh);
+    -- and SUPER + W. Only one of each.
+    hl.exec_cmd(importEnvironment .. " && " .. menus .. "toggle.sh daemon --start")
     hl.exec_cmd(menus .. "toggle.sh overview --start")
     daemon("hyprpaper", "hyprpaper")
     -- Lock and screens off when idle, lock before suspend (hypridle.conf)

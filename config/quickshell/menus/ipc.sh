@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Call a function of the resident daemon (daemon.qml), starting it first if
-# it isn't running.
+# it isn't running (as quickshell-daemon.service, see toggle.sh).
 #   ipc.sh notifications toggle|dnd|clear
 #   ipc.sh launcher|clipboard toggle
 #   ipc.sh menus toggle <menu>         (toggle.sh <menu>)
@@ -23,7 +23,7 @@ if call "$@"; then
     exit 0
 fi
 
-qs -p "$daemon" -n -d >/dev/null 2>&1
+systemctl --user start quickshell-daemon.service >/dev/null 2>&1
 for _ in $(seq "$start_tries"); do
     if call "$@"; then
         exit 0
