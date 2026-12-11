@@ -20,7 +20,7 @@ PopupWindow {
     function open(trayItem, icon) {
         // A click on the same icon while its menu was open has just closed it
         // through the focus grab: leave it closed
-        if (trayItem === closedItem && Date.now() - closedAt < 400) {
+        if (trayItem === closedItem && Menus.justClosed(closedAt)) {
             return;
         }
         item = trayItem;
