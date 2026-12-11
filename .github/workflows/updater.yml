@@ -74,7 +74,10 @@ jobs:
       - name: 🧹 Free disk space (the desktop closure is large)
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
         with:
-          tool-cache: true
+          # v2 renamed tool-cache and no longer removes the swap file
+          # by default; the build wants that space, too
+          preinstalled-runtimes: true
+          swap-storage: true
       - name: 🔍 Checkout the updated lock
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,7 +121,10 @@ jobs:
       - name: 🧹 Free disk space (the desktop closure is large)
         uses: jlumbroso/free-disk-space@ceedf095f4ec1a097402bc6bd80831f2e1a6fde6 # v2.0.0
         with:
-          tool-cache: true
+          # v2 renamed tool-cache and no longer removes the swap file
+          # by default; the build wants that space, too
+          preinstalled-runtimes: true
+          swap-storage: true
       - name: 🔍 Checkout the current lock
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
