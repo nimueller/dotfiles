@@ -15,6 +15,26 @@ let
     url = "https://github.com/web-flow.gpg";
     hash = "sha256-bor2h/YM8/QDFRyPsbJuleb55CTKYMyPN4e9RGaj74Q=";
   };
+
+  # A copy of a zsh plugin with every script compiled to a .zwc next to it,
+  # which zsh loads instead of parsing the script. Plugins can't write them
+  # into the read-only store themselves, so each new shell parsed them again
+  # (powerlevel10k alone took about 0.45 s). Compiled by the zsh that runs
+  # them, as a .zwc only fits the version that wrote it.
+  zcompiled =
+    package:
+    pkgs.runCommand "${package.name}-zcompiled"
+      {
+        nativeBuildInputs = [ config.programs.zsh.package ];
+      }
+      ''
+        # -L: powerlevel10k finds its files through its resolved path, which
+        # has to lead to the compiled copies
+        cp -rL ${package} $out
+        chmod -R u+w $out
+        find $out -type f \( -name '*.zsh' -o -name '*.zsh-theme' -o -name 'oh-my-zsh.sh' \) \
+          -exec zsh -fc 'for script in "$@"; do zcompile "$script"; done' zcompile {} +
+      '';
 in
 {
   # Basic Home Manager settings
@@ -80,9 +100,13 @@ in
         share = true;
       };
       autosuggestion.enable = true;
-      syntaxHighlighting.enable = true;
+      syntaxHighlighting = {
+        enable = true;
+        package = zcompiled pkgs.zsh-syntax-highlighting;
+      };
       oh-my-zsh = {
         enable = true;
+        package = zcompiled pkgs.oh-my-zsh;
         plugins = [
           "colored-man-pages"
           "docker"
@@ -100,7 +124,7 @@ in
       plugins = [
         {
           name = "powerlevel10k";
-          src = pkgs.zsh-powerlevel10k;
+          src = zcompiled pkgs.zsh-powerlevel10k;
           file = "share/zsh-powerlevel10k/powerlevel10k.zsh-theme";
         }
         # Tab completes through fzf, with a preview (zstyles in
@@ -108,7 +132,7 @@ in
         # fzf-tab needs.
         {
           name = "fzf-tab";
-          src = pkgs.zsh-fzf-tab;
+          src = zcompiled pkgs.zsh-fzf-tab;
           file = "share/fzf-tab/fzf-tab.plugin.zsh";
         }
       ];
