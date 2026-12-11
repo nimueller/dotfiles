@@ -19,7 +19,7 @@ let
   # A copy of a zsh plugin with every script compiled to a .zwc next to it,
   # which zsh loads instead of parsing the script. Plugins can't write them
   # into the read-only store themselves, so each new shell parsed them again
-  # (powerlevel10k alone took about 0.45 s). Compiled by the zsh that runs
+  # (oh-my-zsh's files alone took about 0.25 s). Compiled by the zsh that runs
   # them, as a .zwc only fits the version that wrote it.
   zcompiled =
     package:
@@ -28,8 +28,7 @@ let
         nativeBuildInputs = [ config.programs.zsh.package ];
       }
       ''
-        # -L: powerlevel10k finds its files through its resolved path, which
-        # has to lead to the compiled copies
+        # -L: a copied symlink would lead back to the uncompiled original
         cp -rL ${package} $out
         chmod -R u+w $out
         find $out -type f \( -name '*.zsh' -o -name '*.zsh-theme' -o -name 'oh-my-zsh.sh' \) \
@@ -77,7 +76,6 @@ in
     ];
 
     file = {
-      ".p10k.zsh".source = dotfilesLink "config/zsh/p10k.zsh";
       # Claude Code's instructions for every project
       ".claude/CLAUDE.md".source = dotfilesLink "config/claude/CLAUDE.md";
       # Its settings (theme, plugins); `claude plugin enable`/`disable` and
@@ -107,11 +105,6 @@ in
       # compinit runs in oh-my-zsh.zsh, which needs its fpath first
       completionInit = "";
       plugins = [
-        {
-          name = "powerlevel10k";
-          src = zcompiled pkgs.zsh-powerlevel10k;
-          file = "share/zsh-powerlevel10k/powerlevel10k.zsh-theme";
-        }
         # Tab completes through fzf, with a preview (zstyles in
         # init-content.zsh). Plugins load after oh-my-zsh's compinit, which
         # fzf-tab needs.
@@ -122,8 +115,6 @@ in
         }
       ];
       initContent = lib.mkMerge [
-        # Before everything else, at the top of .zshrc (p10k's instant prompt)
-        (lib.mkBefore (builtins.readFile ../../config/zsh/instant-prompt.zsh))
         # oh-my-zsh's libraries and plugins, without its loader; where Home
         # Manager's oh-my-zsh module put it
         (lib.mkOrder 800 ''
@@ -134,8 +125,16 @@ in
         # alias like `cat` would otherwise be expanded inside the functions they
         # define, e.g. bat printing command-not-found's message with a frame
         (lib.mkOrder 1050 (builtins.readFile ../../config/zsh/init-content.zsh))
+        # After `starship init zsh` (Home Manager's starship module, at 1000):
+        # the transient prompt keeps the prompt starship set
+        (lib.mkOrder 1060 (builtins.readFile ../../config/zsh/prompt.zsh))
       ];
     };
+
+    # The prompt: a compiled program instead of powerlevel10k's zsh code, which
+    # took about 0.3 s of each start. Its config is linked from the repository
+    # (symlinks.nix), so `settings` stays empty.
+    starship.enable = true;
 
     # `j <part of a path>` jumps to the best match of the visited directories
     # (the command autojump had)

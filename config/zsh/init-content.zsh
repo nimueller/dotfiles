@@ -1,5 +1,3 @@
-source ~/.p10k.zsh
-
 autoload -Uz add-zsh-hook
 
 export EDITOR=nvim
