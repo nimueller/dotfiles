@@ -65,11 +65,19 @@ Singleton {
             } else {
                 close(name);
             }
-        } else if (Date.now() - (closedAt[name] ?? 0) > 400) {
-            // A click on the bar icon of an open menu first closes it through
-            // the focus grab, then toggles: that one mustn't reopen it
+        } else if (!justClosed(closedAt[name] ?? 0)) {
             loader.active = true;
         }
+    }
+
+    // Whether a menu closed at `closedAt` (Date.now()) closed under 400 ms ago,
+    // through the focus grab of a click on its bar icon: that click's toggle
+    // mustn't reopen it. A time in the future means the clock was set back
+    // since (NTP correcting a clock that was ahead at boot): that close is long
+    // ago, or the menu would stay shut until the clock caught up.
+    function justClosed(closedAt) {
+        const elapsed = Date.now() - closedAt;
+        return elapsed >= 0 && elapsed < 400;
     }
 
     // Opens it, or leaves it open

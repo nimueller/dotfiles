@@ -41,7 +41,7 @@ PanelWindow {
     function toggle() {
         if (shown) {
             close();
-        } else if (Date.now() - closedAt > 400) {
+        } else if (!Menus.justClosed(closedAt)) {
             shown = true;
         }
     }
