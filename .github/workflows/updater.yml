@@ -28,7 +28,7 @@ jobs:
       - name: 🔍 Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 🔡 Install Nix
-        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: 🩹 Update flake.lock in a pull request
         id: update
         uses: DeterminateSystems/update-flake-lock@da03c0f078bc4b2c37ee4f7e072d34bf8f188bb3 # v29
@@ -80,7 +80,7 @@ jobs:
         with:
           ref: update-flake-lock
       - name: 🔡 Install Nix
-        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: 🏗️ Build ${{ matrix.config }}
         run: nix build --print-build-logs ".#homeConfigurations.${{ matrix.config }}.activationPackage"
 
@@ -97,7 +97,7 @@ jobs:
         with:
           ref: update-flake-lock
       - name: 🔡 Install Nix
-        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: 🧹 Format and lint (check.sh)
         run: ./check.sh
 
@@ -129,7 +129,7 @@ jobs:
           ref: update-flake-lock
           path: new
       - name: 🔡 Install Nix
-        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31.11.5
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: 🛡️ Scan before and after the update
         run: |
           scan() {
