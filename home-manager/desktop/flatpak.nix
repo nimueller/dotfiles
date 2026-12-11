@@ -11,6 +11,7 @@
 }:
 let
   my-pkgs = import ../../pkgs { inherit pkgs; };
+  certutil = lib.getExe' pkgs.nss.tools "certutil";
 
   # The sandboxes can't see the Nix store, so they get read access to these
   # files in the dotfiles themselves, linked directly (activation below)
@@ -178,6 +179,21 @@ in
     run ln -sfn ${config.dotfiles}/config/brave-flags.conf "$brave/brave-flags.conf"
     run install -m 644 ${braveHost} "$brave_hosts/${nativeHostFile}"
     run install -m 644 ${zenHost} "$zen_hosts/${nativeHostFile}"
+  '';
+
+  # The CA of one's own servers (system/setup.sh) in Brave's certificate
+  # store too: the Flatpak doesn't read the system's. The store is created
+  # here if Brave hasn't run yet; adding the CA again only renews it.
+  home.activation.braveHomeCa = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    ca=${config.xdg.configHome}/home-ca.crt
+    nssdb=$HOME/.var/app/com.brave.Browser/data/pki/nssdb
+    if [ -f "$ca" ]; then
+      run mkdir -p "$nssdb"
+      if [ ! -f "$nssdb/cert9.db" ]; then
+        run ${certutil} -N --empty-password -d "sql:$nssdb"
+      fi
+      run ${certutil} -A -n "Home CA" -t "C,," -i "$ca" -d "sql:$nssdb"
+    fi
   '';
 
   # For pkg-sync
