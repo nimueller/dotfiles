@@ -321,6 +321,7 @@ in
 
       my-pkgs.stay-awake # keeps the screen awake for Sunshine streams (config/sunshine)
       my-pkgs.sunshine-disconnect # ends the Sunshine stream (config/quickshell/menus/power.qml)
+      my-pkgs.wake-pc # wakes a computer by its name through the FRITZ!Box (secret-tool from libsecret)
       my-pkgs.after-unlock # autostarts that need the keyring (config/hypr/autostart.lua)
       my-pkgs.lock-screen # hyprlock, with the on-screen keyboard in the touch mode
       my-pkgs.lock-media # the media player on the lock screen
