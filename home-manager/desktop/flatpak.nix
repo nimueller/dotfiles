@@ -24,9 +24,10 @@ let
   # .flatpakrepo (URL and signing key) is this machine's, not in the repo:
   #   curl -o ~/.config/flatpak-mirror.flatpakrepo https://<server>/mirror.flatpakrepo
   # Without that file the remote and these apps are left out of the install
-  # (nix-flatpak goes on with the others). The mirror carries x86_64 builds.
+  # (nix-flatpak goes on with the others). The mirror carries x86_64 and
+  # aarch64 builds, so an app listed here has to publish bundles for both.
   mirrorRepo = "${config.xdg.configHome}/flatpak-mirror.flatpakrepo";
-  mirrorApps = lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
+  mirrorApps = [
     "ai.storyteller.pdfcraft" # PdfCraft
   ];
 
