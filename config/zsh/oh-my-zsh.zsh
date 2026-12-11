@@ -84,6 +84,13 @@ for plugin in $plugins; do
 done
 unset library plugin
 
+# kitty's shell integration reports the directory itself (OSC 7) at every
+# prompt; the library's hook did the same with two subshells, about 40 ms
+# per prompt
+if [[ -n "$KITTY_WINDOW_ID" ]]; then
+    add-zsh-hook -d precmd omz_termsupport_cwd
+fi
+
 # Completion lists in the colours of ls, as oh-my-zsh's loader sets them
 if [[ -n "$LS_COLORS" ]]; then
     zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"

@@ -1,8 +1,12 @@
-source ~/.p10k.zsh
-
 autoload -Uz add-zsh-hook
 
 export EDITOR=nvim
+
+# zsh-autosuggestions wraps every widget at the first prompt, about 0.8 ms
+# each. The vi widgets are only used in vi mode, which isn't on; of those
+# bound in the emacs keymap, only vi-join (Ctrl+X Ctrl+J) changes the line,
+# whose suggestion then updates at the next key instead.
+ZSH_AUTOSUGGEST_IGNORE_WIDGETS+=('vi-*')
 
 # Ctrl+F: cd into a directory below this one, picked with fzf
 function fzd() {
