@@ -94,6 +94,15 @@ bind("Windows: Maximize", super("M"), maximized)
 bind("Windows: Fullscreen", super("SHIFT + M"), fullscreen)
 bind("Windows: Fullscreen", "F11", fullscreen)
 
+-- Window switcher of the shell (quickshell/menus/WindowSwitcher.qml): the
+-- windows of all workspaces, the most recently used first; it goes to the
+-- chosen one when ALT is let go (a release bind that lets the key through)
+local switcherDescription = "Windows: Switch between them, the last used first"
+bind(switcherDescription, "ALT + Tab", hl.dsp.event("quickshell-switcher next"))
+bind(switcherDescription, "ALT + SHIFT + Tab", hl.dsp.event("quickshell-switcher previous"))
+local releasedThrough = { release = true, transparent = true, non_consuming = true }
+hl.bind("ALT + ALT_L", hl.dsp.event("quickshell-switcher commit"), releasedThrough)
+
 -- Window groups: tabs in one tile (group settings in general.lua). New
 -- windows join the focused group; SUPER + H/L switch tabs.
 bind("Window groups: Make or undo a group", super("G"), hl.dsp.group.toggle())
