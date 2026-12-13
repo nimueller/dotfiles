@@ -13,6 +13,7 @@ btop
 chromium
 ckb-next
 cloc
+cmake
 cups
 dart-sass
 ddrescue
@@ -96,6 +97,7 @@ network-manager-applet
 newsflash
 nextcloud-client
 nftables
+ninja
 nix
 nmap
 nss-mdns
@@ -125,6 +127,7 @@ reflector
 remmina
 rpi-imager
 rsync
+rust
 samba
 sane-airscan
 simple-scan

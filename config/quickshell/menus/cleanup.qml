@@ -6,7 +6,9 @@ import Quickshell
 
 // What can go from the disk, from the system menu: the trash and what comes
 // back by itself (Cleanup.qml, cleanup.py), each with its size and a button.
-// None of it can be undone, so a button asks once more before it clears.
+// None of it can be undone, so a button asks once more before it clears. What
+// has a list of contents (orphaned packages) opens it instead, and goes only
+// with its own button there, never with "Clear all".
 Popup {
     id: root
 
@@ -14,9 +16,10 @@ Popup {
     atLeft: true
     cardWidth: 420
 
-    readonly property var ready: Cleanup.items.filter(item => !item.blocked)
+    readonly property var ready: Cleanup.items.filter(item => !item.blocked && !item.contents)
     readonly property real total: ready.reduce((sum, item) => sum + item.bytes, 0)
     property string confirming: "" // id or "all", until the timer runs out
+    property string reviewing: "" // id of the item whose contents are open
 
     Component.onCompleted: Cleanup.refresh()
 
@@ -45,6 +48,14 @@ Popup {
 
     Label {
         Layout.fillWidth: true
+        visible: Cleanup.scanned && Cleanup.scanning
+        text: I18n.tr("Looking at the disk…")
+        color: Theme.subtext0
+        font.pixelSize: 11
+    }
+
+    Label {
+        Layout.fillWidth: true
         visible: !Cleanup.items.length
         text: Cleanup.scanned ? I18n.tr("Nothing to clean up") : I18n.tr("Looking at the disk…")
         color: Theme.subtext0
@@ -57,48 +68,123 @@ Popup {
         Repeater {
             model: Cleanup.items
 
-            delegate: RowLayout {
+            delegate: ColumnLayout {
                 id: entry
 
                 required property var modelData
                 readonly property bool cleaning: Cleanup.cleaning === modelData.id
+                readonly property bool listed: !!modelData.contents
+                readonly property bool open: root.reviewing === modelData.id
 
                 width: parent.width
-                spacing: 8
+                spacing: 4
 
-                Column {
+                RowLayout {
                     Layout.fillWidth: true
-                    Layout.topMargin: 4
-                    Layout.bottomMargin: 4
-                    spacing: 2
+                    spacing: 8
 
-                    Label {
-                        width: parent.width
-                        text: `${entry.modelData.title} · ${Cleanup.size(entry.modelData.bytes)}`
-                        font.bold: true
+                    Column {
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        Layout.bottomMargin: 4
+                        spacing: 2
+
+                        Label {
+                            width: parent.width
+                            text: `${entry.modelData.title} · ${Cleanup.size(entry.modelData.bytes)}`
+                            font.bold: true
+                        }
+                        Label {
+                            width: parent.width
+                            text: entry.modelData.blocked || entry.modelData.detail
+                            color: entry.modelData.blocked ? Theme.peach : Theme.overlay1
+                            font.pixelSize: 11
+                        }
                     }
-                    Label {
-                        width: parent.width
-                        text: entry.modelData.blocked || entry.modelData.detail
-                        color: entry.modelData.blocked ? Theme.peach : Theme.overlay1
-                        font.pixelSize: 11
+                    IconButton {
+                        visible: !entry.modelData.blocked
+                        text: {
+                            if (entry.cleaning) {
+                                return I18n.tr("Clearing…");
+                            }
+                            if (entry.listed) {
+                                return entry.open ? I18n.tr("Hide") : I18n.tr("Show");
+                            }
+                            if (root.confirming === entry.modelData.id) {
+                                return I18n.tr("Sure?");
+                            }
+                            return I18n.tr("Clear");
+                        }
+                        accent: entry.listed ? Theme.lavender : Theme.red
+                        active: entry.cleaning || entry.open || root.confirming === entry.modelData.id
+                        onClicked: {
+                            if (Cleanup.busy) {
+                                return;
+                            }
+                            if (entry.listed) {
+                                root.reviewing = entry.open ? "" : entry.modelData.id;
+                            } else {
+                                root.ask(entry.modelData.id, () => Cleanup.clean([entry.modelData.id]));
+                            }
+                        }
                     }
                 }
-                IconButton {
-                    visible: !entry.modelData.blocked
-                    text: {
-                        if (entry.cleaning) {
-                            return I18n.tr("Clearing…");
+
+                // The contents to look through before they go
+                ListView {
+                    id: contentsList
+
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(contentHeight, 240)
+                    visible: entry.open
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: entry.open ? entry.modelData.contents : []
+
+                    delegate: RowLayout {
+                        required property var modelData
+
+                        width: contentsList.width
+                        spacing: 8
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData[0]
+                            font.pixelSize: 11
                         }
-                        if (root.confirming === entry.modelData.id) {
-                            return I18n.tr("Sure?");
+                        Label {
+                            text: Cleanup.size(modelData[1])
+                            color: Theme.overlay1
+                            font.pixelSize: 11
                         }
-                        return I18n.tr("Clear");
                     }
-                    accent: Theme.red
-                    active: entry.cleaning || root.confirming === entry.modelData.id
-                    onClicked: if (!Cleanup.busy) {
-                        root.ask(entry.modelData.id, () => Cleanup.clean([entry.modelData.id]));
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 4
+                    visible: entry.open
+                    spacing: 8
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: Cleanup.scanning ? I18n.tr("Looking at the disk…") : I18n.tr("Only these are removed")
+                        color: Theme.overlay1
+                        font.pixelSize: 11
+                    }
+                    // Only once the list is the current one
+                    IconButton {
+                        visible: !Cleanup.scanning
+                        text: entry.cleaning ? I18n.tr("Clearing…") : I18n.tr("Remove %1", entry.modelData.contents?.length ?? 0)
+                        accent: Theme.red
+                        active: true
+                        onClicked: if (!Cleanup.busy) {
+                            const names = entry.modelData.contents.map(item => item[0]);
+                            root.reviewing = "";
+                            Cleanup.clean([entry.modelData.id], {
+                                [entry.modelData.id]: names
+                            });
+                        }
                     }
                 }
             }

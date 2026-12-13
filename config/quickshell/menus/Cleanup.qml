@@ -9,15 +9,18 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    property var items: [] // [{ id, title, detail, bytes, blocked }]
+    property var items: [] // [{ id, title, detail, bytes, blocked, contents? }]
     property real free: 0 // bytes
     property bool scanned: false
     property string error: ""
     property var queue: [] // ids still to clean
+    property var confirmed: ({}) // id → the names of its contents the menu showed
     property string cleaning: "" // id
     property bool scanAgain: false // the running scan is from before a cleanup
     // Not cleaner.running: a binding to it still says true in onExited
     readonly property bool busy: cleaning !== ""
+    // A scan takes half a minute; until then the items are the last scan's
+    readonly property bool scanning: scanner.running
 
     function size(bytes) {
         const gib = 1073741824;
@@ -33,12 +36,15 @@ Singleton {
         }
     }
 
-    function clean(ids) {
+    // confirmed: for an item with contents, the names that were listed;
+    // cleanup.py removes nothing else
+    function clean(ids, confirmed) {
         if (busy) {
             return;
         }
         error = "";
         queue = ids;
+        root.confirmed = confirmed ?? {};
         next();
     }
 
@@ -54,7 +60,7 @@ Singleton {
         }
         cleaning = queue[0];
         queue = queue.slice(1);
-        cleaner.command = [Quickshell.shellPath("cleanup.py"), "clean", cleaning];
+        cleaner.command = [Quickshell.shellPath("cleanup.py"), "clean", cleaning, ...(confirmed[cleaning] ?? [])];
         cleaner.running = true;
     }
 

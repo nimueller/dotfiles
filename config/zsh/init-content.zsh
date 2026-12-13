@@ -8,10 +8,11 @@ export EDITOR=nvim
 # whose suggestion then updates at the next key instead.
 ZSH_AUTOSUGGEST_IGNORE_WIDGETS+=('vi-*')
 
-# Ctrl+F: cd into a directory below this one, picked with fzf
+# Ctrl+F: cd into a directory below this one, picked with fzf. fd leaves out
+# .git and what .gitignore lists, like Alt+C (fzf.zsh).
 function fzd() {
     local selection
-    selection=$(find . -type d -print | fzf +m --preview "ls -lah {}")
+    selection=$(fd --type directory --hidden --exclude .git | fzf +m --preview "lsd -lah --color=always {}")
 
     if [ -n "$selection" ]; then
         cd "$selection" || return 1
@@ -27,7 +28,9 @@ alias ls='lsd'
 alias la='lsd -lah'
 alias fzf='fzf --reverse'
 alias upgrade="yay -Syu ; reboot-check"
-alias cleanup="sudo pacman -Qdtq | sudo pacman -Rns -"
+# Into the trash (~/.local/share/Trash, the file manager's too) instead of
+# gone for good: trash-list shows it, trash-restore brings it back
+alias del='trash-put'
 
 # The ssh kitten only works in a shell of a local kitty window. TERM alone
 # isn't enough: ssh carries xterm-kitty to the remote host, where these
@@ -68,7 +71,15 @@ bindkey '^X^E' edit-command-line
 bindkey '^_' undo
 bindkey '^X^_' redo
 
-# List a directory when changing into it
+# List a directory when changing into it, unless its entries would fill the
+# screen: then only their number
+CHPWD_LIST_LIMIT=60
 chpwd() {
+    local -a entries
+    entries=(*(N))
+    if ((${#entries} > CHPWD_LIST_LIMIT)); then
+        print "${#entries} entries, too many to list"
+        return 0
+    fi
     ls
 }
