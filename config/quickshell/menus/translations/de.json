@@ -64,7 +64,7 @@
   "%1 min ago": "vor %1 min",
   "%1 mm in the last hour": "%1 mm in der letzten Stunde",
   "%1 of %2": "%1 von %2",
-  "%1 old, no rollback to them afterwards": "%1 alte, danach kein Zurück zu ihnen",
+  "%1 old versions, the current one stays": "%1 alte Versionen, die aktuelle bleibt",
   "%1 on %2": "%1 auf %2",
   "%1 packages nothing depends on any more": "%1 Pakete, von denen nichts mehr abhängt",
   "%1 pages": "%1 Seiten",

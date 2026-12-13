@@ -54,7 +54,6 @@ class Packages(unittest.TestCase):
         self.assertEqual(cleanup.parse_removal("meson\n"), {"meson": 0})
 
 
-
 class ConfirmedRemoval(unittest.TestCase):
     def setUp(self) -> None:
         self.removed: list[tuple[str, ...]] = []

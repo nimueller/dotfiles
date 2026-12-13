@@ -18,7 +18,7 @@ clean prints {"ok": true} or {"error": "…"}.
 
 There is no searching for "junk": this is a fixed list of places that are
 either the trash or come back by themselves, and each goes through the tool
-that owns it. A cache of a running program stays. Two limits matter:
+that owns it. A cache of a running program stays. These limits matter:
 - orphaned packages: what was only installed for another package that's gone
   (mostly what AUR packages needed to build), never what the package lists
   in system/packages name.
@@ -303,7 +303,7 @@ def scan_nix() -> tuple[int, str, str]:
     dead = set(lines(run("nix-store", "--gc", "--print-dead").stdout))
     keep = set(lines(run("nix-store", "--query", "--requisites", *current).stdout)) if current else set[str]()
     stale = set(lines(run("nix-store", "--query", "--requisites", *old).stdout)) if old else set[str]()
-    detail = tr("%1 old, no rollback to them afterwards", len(old)) if old else tr("Nothing uses it any more")
+    detail = tr("%1 old versions, the current one stays", len(old)) if old else tr("Nothing uses it any more")
     return nix_sizes(sorted((dead | stale) - keep)), detail, ""
 
 
