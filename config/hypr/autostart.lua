@@ -1,9 +1,6 @@
 local M = {}
 
 local menus = "~/.config/quickshell/menus/"
-local polkitAgent = "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
-local polkitMissing = "notify-send 'Polkit authentication agent not found'"
-    .. " 'Point its path in ~/.config/hypr/autostart.lua to the installed agent.'"
 -- The systemd services of the graphical session (home-manager/desktop) need
 -- the session's environment first. All of it: the quickshell daemon is one of
 -- them, and the apps it starts (launcher, menus) inherit its environment, the
@@ -37,11 +34,10 @@ end
 -- System programs. Also run again after the shutdown was cancelled
 -- (quickshell/menus/shutdown.py): hyprshutdown ends them right away.
 function M.daemons()
-    daemon(polkitAgent, polkitAgent .. " || " .. polkitMissing)
     daemon("wl-paste --watch cliphist", "wl-paste --watch cliphist store")
     daemon("sunshine", "sunshine")
-    -- Bar, launcher, notifications, OSD (a systemd service, see toggle.sh);
-    -- and SUPER + W. Only one of each.
+    -- Bar, launcher, notifications, OSD, the polkit agent (a systemd
+    -- service, see toggle.sh); and SUPER + W. Only one of each.
     hl.exec_cmd(importEnvironment .. " && " .. menus .. "toggle.sh daemon --start")
     hl.exec_cmd(menus .. "toggle.sh overview --start")
     daemon("hyprpaper", "hyprpaper")

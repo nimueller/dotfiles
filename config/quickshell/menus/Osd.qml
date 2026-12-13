@@ -116,6 +116,11 @@ Scope {
         lockPoll.restart();
     }
 
+    // Read the lock keys' state again, e.g. when a password is asked for
+    function refreshLocks() {
+        lockProc.running = true;
+    }
+
     Timer {
         id: lockPoll
         interval: 80
