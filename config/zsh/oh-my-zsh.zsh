@@ -35,27 +35,32 @@ fpath=(
 )
 
 # compinit -C uses the cache without looking for new completion files, which
-# is the slow part. It rebuilds the cache only when a completion directory has
-# changed since: a different directory behind a path (Home Manager's profile
-# after a switch, the store paths) or a new file in one (pacman, the docker
-# plugin).
+# is the slow part. It rebuilds the cache only when the completion files may
+# have changed since: a different directory behind a path (Home Manager's
+# profile after a switch, the store paths), a new file in a directory
+# (pacman), or a different set of files in the completion cache. The docker
+# plugin rewrites its _docker there in the background at every start, which
+# changes the folder's time each time: compared by time, every shell rebuilt
+# the cache (about 1.2 s).
 function _dotfiles_compinit() {
-    local fpath_file="$ZSH_COMPDUMP.fpath"
-    local resolved_fpath="${(j.:.)fpath:A}"
-    local cached_fpath=""
+    local completion_cache="$ZSH_CACHE_DIR/completions"
+    local state_file="$ZSH_COMPDUMP.state"
+    local -a cache_files=("$completion_cache"/*(N:t))
+    local state="${(j.:.)fpath:A} ${(j. .)cache_files}"
+    local cached_state=""
     local is_current=1
     local directory
 
     if [[ ! -r "$ZSH_COMPDUMP" ]]; then
         is_current=0
     fi
-    if [[ -r "$fpath_file" ]]; then
-        IFS= read -r cached_fpath <"$fpath_file"
+    if [[ -r "$state_file" ]]; then
+        IFS= read -r cached_state <"$state_file"
     fi
-    if [[ "$cached_fpath" != "$resolved_fpath" ]]; then
+    if [[ "$cached_state" != "$state" ]]; then
         is_current=0
     fi
-    for directory in $fpath; do
+    for directory in ${fpath:#$completion_cache}; do
         if [[ "$directory" -nt "$ZSH_COMPDUMP" ]]; then
             is_current=0
         fi
@@ -71,7 +76,7 @@ function _dotfiles_compinit() {
     # oh-my-zsh did, instead of asking
     compinit -i -d "$ZSH_COMPDUMP"
     zcompile "$ZSH_COMPDUMP"
-    print -r -- "$resolved_fpath" >|"$fpath_file"
+    print -r -- "$state" >|"$state_file"
 }
 _dotfiles_compinit
 unfunction _dotfiles_compinit
