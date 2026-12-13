@@ -18,6 +18,7 @@ require("keybinds")
 require("windowrules")
 require("workspacerules")
 require("xwayland")
+require("fallback")
 
 -- This machine's own settings (monitors, drivers, private autostarts), kept
 -- out of git; see local.example.lua. Loaded last, so it can override.
