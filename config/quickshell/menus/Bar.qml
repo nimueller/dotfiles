@@ -12,8 +12,8 @@ import Quickshell.Widgets
 
 // The bar at the bottom of a monitor, part of daemon.qml: the distro logo
 // (system menu), waiting updates, workspaces and window title on the left,
-// the clock in the middle, tray, privacy, a screen recording, sound, battery,
-// Bluetooth, phone, network, notifications and power on the right.
+// the clock in the middle, tray, privacy, a screen recording, timers, sound,
+// battery, Bluetooth, phone, network, notifications and power on the right.
 // Each module is a chip in its own accent colour; clicks open the menus.
 // In touch mode (Modes.qml) it's taller, and has buttons for what's
 // otherwise a key: the launcher, the overview of the workspaces and the
@@ -283,6 +283,22 @@ PanelWindow {
             accent: Theme.red
             text: `${Theme.glyph(0xf044a)}  ${Recording.elapsed}` // 󰑊
             onClicked: Recording.stop()
+        }
+
+        // The timer that ends first (Timers.qml): its countdown, and how many
+        // more run; click to list them in the launcher
+        BarChip {
+            readonly property int others: Timers.timers.length - 1
+
+            visible: Timers.next !== null
+            accent: Theme.yellow
+            text: {
+                const glyph = Theme.glyph(0xf051b); // 󰔛
+                const left = Timers.clock(Timers.secondsLeft(Timers.next));
+                const more = others > 0 ? ` +${others}` : "";
+                return `${glyph}  ${left}${more}`;
+            }
+            onClicked: Timers.listRequested()
         }
 
         // Sound: click for the menu, right click for pavucontrol, scroll for the
