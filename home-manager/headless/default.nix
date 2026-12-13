@@ -62,7 +62,10 @@ in
     packages = with pkgs; [
       # Terminal programs
       fzf # Lifesaver!
-      tldr
+      # The file and directory lists for fzf (config/zsh/fzf.zsh)
+      fd
+      # `del`: into the trash instead of gone for good (init-content.zsh)
+      trash-cli
       lsd
       jq
       lua
@@ -97,7 +100,15 @@ in
         ignoreSpace = true;
         share = true;
       };
-      autosuggestion.enable = true;
+      autosuggestion = {
+        enable = true;
+        # What the completion would insert when no command in the history
+        # starts like the line
+        strategy = [
+          "history"
+          "completion"
+        ];
+      };
       syntaxHighlighting = {
         enable = true;
         package = zcompiled pkgs.zsh-syntax-highlighting;
@@ -121,6 +132,12 @@ in
           ZSH=${zcompiled pkgs.oh-my-zsh}/share/oh-my-zsh
           ${builtins.readFile ../../config/zsh/oh-my-zsh.zsh}
         '')
+        # fzf's key bindings, but not its completion.zsh: Tab stays
+        # fzf-tab's. Before atuin's init at 1000, which takes Ctrl+R anyway.
+        (lib.mkOrder 910 ''
+          ${builtins.readFile ../../config/zsh/fzf.zsh}
+          source ${pkgs.fzf}/share/fzf/key-bindings.zsh
+        '')
         # After the integrations at the default 1000 (nix-index, direnv): an
         # alias like `cat` would otherwise be expanded inside the functions they
         # define, e.g. bat printing command-not-found's message with a frame
@@ -135,6 +152,12 @@ in
     # took about 0.3 s of each start. Its config is linked from the repository
     # (symlinks.nix), so `settings` stays empty.
     starship.enable = true;
+
+    # `tldr <command>`: short examples; pages cached offline, updated weekly
+    tealdeer = {
+      enable = true;
+      settings.updates.auto_update = true;
+    };
 
     # `j <part of a path>` jumps to the best match of the visited directories
     # (the command autojump had)
@@ -180,6 +203,8 @@ in
     direnv = {
       enable = true;
       nix-direnv.enable = true;
+      # Without the long "direnv: export +AR +AS …" line on entering
+      config.global.hide_env_diff = true;
     };
 
     btop = {

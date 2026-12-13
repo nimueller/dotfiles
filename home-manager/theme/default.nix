@@ -7,6 +7,11 @@ let
       rev = "1.0.0";
       hash = "sha256-J3UezOQMDdxpflGax0rGBF/XMiKqdqZXuX4KMVGTxFk=";
     };
+    # The repository has no releases, so a commit pins it
+    atuin = pkgs.fetchurl {
+      url = "https://raw.githubusercontent.com/catppuccin/atuin/68aa64b77573c235044b614e752a781701af4eec/themes/macchiato/catppuccin-macchiato-lavender.toml";
+      hash = "sha256-nzPyZnGKMj2qxYFV878lc1KCUFBtuf/kA7svwsUre6s=";
+    };
   };
 in
 {
@@ -15,6 +20,12 @@ in
 
   programs = {
     btop.settings.color_theme = "catppuccin_macchiato";
+
+    # Lavender, like lazygit and Hyprland's window borders
+    atuin = {
+      themes.catppuccin-macchiato-lavender = theme.atuin;
+      settings.theme.name = "catppuccin-macchiato-lavender";
+    };
 
     # bat ships the Catppuccin themes itself
     bat = {
