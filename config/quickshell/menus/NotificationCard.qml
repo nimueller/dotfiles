@@ -3,7 +3,8 @@ import QtQuick.Layouts
 import Quickshell.Widgets
 
 // One entry of the notification center. Click to act on it (default action
-// or focus the app), ✕ to remove it.
+// or focus the app), ✕ to remove it; Reply for apps that take an answer
+// right here (inline reply), while the notification is still there.
 Rectangle {
     id: root
 
@@ -14,6 +15,10 @@ Rectangle {
 
     signal activated
     signal dismissed
+    signal replied(string text)
+
+    readonly property bool canReply: n?.hasInlineReply ?? false
+    property bool replying: false
 
     implicitHeight: row.implicitHeight + 20
     radius: 10
@@ -152,6 +157,28 @@ Rectangle {
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
                 onLinkActivated: link => Qt.openUrlExternally(link)
+            }
+
+            IconButton {
+                Layout.topMargin: 4
+                visible: root.canReply && !root.replying
+                glyph: Theme.glyph(0xf045a) // 󰑚
+                text: I18n.tr("Reply")
+                onClicked: {
+                    root.replying = true;
+                    Qt.callLater(cardReply.focusField);
+                }
+            }
+
+            ReplyField {
+                id: cardReply
+
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                visible: root.replying
+                placeholder: root.n?.inlineReplyPlaceholder ?? ""
+                onSent: text => root.replied(text)
+                onCancelled: root.replying = false
             }
         }
     }

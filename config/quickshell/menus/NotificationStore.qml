@@ -36,6 +36,9 @@ Scope {
     property bool sharing: false
     readonly property bool silenced: dnd || sharing
     property int nextKey: 1
+    // The popup being replied to (NotificationToast.qml): the popups take
+    // the keyboard while it's typed; 0 for none
+    property int replyingKey: 0
 
     // Icon for a notification: its image, the app icon (name or path), or
     // the icon of its desktop entry. Quickshell hands app icons over as
@@ -259,6 +262,16 @@ Scope {
         remove(key);
     }
 
+    // Answer an inline reply; like an action, the notification is done then
+    function reply(key, text) {
+        const e = entry(key);
+        e?.n?.sendInlineReply(text);
+        if (replyingKey === key) {
+            replyingKey = 0;
+        }
+        remove(key);
+    }
+
     // The window that sent it (Windows.qml), else one whose app id loosely
     // matches the app ("Thunderbird" matches "org.mozilla.Thunderbird")
     function focusApp(e) {
@@ -326,6 +339,7 @@ Scope {
         bodyMarkupSupported: true
         bodyHyperlinksSupported: true
         actionsSupported: true
+        inlineReplySupported: true
         imageSupported: true
         persistenceSupported: true
 
