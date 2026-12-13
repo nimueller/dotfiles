@@ -32,18 +32,6 @@ alias upgrade="yay -Syu ; reboot-check"
 # gone for good: trash-list shows it, trash-restore brings it back
 alias del='trash-put'
 
-# Remove the packages nothing needs anymore. pacman -Rns fails on an empty
-# list, so without any it only says so.
-function cleanup() {
-    local -a orphans
-    orphans=(${(f)"$(pacman -Qdtq)"})
-    if ((${#orphans} == 0)); then
-        print "No orphaned packages"
-        return 0
-    fi
-    sudo pacman -Rns -- "${orphans[@]}"
-}
-
 # The ssh kitten only works in a shell of a local kitty window. TERM alone
 # isn't enough: ssh carries xterm-kitty to the remote host, where these
 # dotfiles would alias ssh to a kitten that refuses to run, so a second hop

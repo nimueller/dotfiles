@@ -17,6 +17,9 @@ clean prints {"ok": true} or {"error": "…"}.
 There is no searching for "junk": this is a fixed list of places that are
 either the trash or come back by themselves, and each goes through the tool
 that owns it. A cache of a running program stays. Two limits matter:
+- orphaned packages: what was only installed for another package that's gone
+  (mostly what AUR packages needed to build), never what the package lists
+  in system/packages name.
 - pacman: paccache keeps the last version of everything, and all cached
   versions of what ships kernel modules: an older kernel package can be the
   way back into a machine whose new kernel doesn't boot.
@@ -41,6 +44,8 @@ FLATPAK_REMOVED = HOME / ".local/share/flatpak/.removed"
 FLATPAK_APPS = HOME / ".var/app"
 GRADLE = [HOME / ".gradle" / name for name in ("caches", "jdks", "wrapper")]
 NIX_PROFILES = HOME / ".local/state/nix/profiles"
+# setup.sh's lists of the wanted packages; menus/ is linked from the repository
+PACKAGE_LISTS = Path(__file__).resolve().parents[3] / "system/packages"
 JOURNAL_KEEP = 100 * 1024**2
 WORTH_SHOWING = 1024**2
 UNITS = {"": 1, "B": 1, "K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
@@ -198,6 +203,54 @@ def clean_pacman() -> str:
     return privileged("/usr/bin/paccache", "-r", *paccache_args())
 
 
+# Orphaned packages -----------------------------------------------------------
+
+
+def listed_packages(lists: Iterable[str]) -> set[str]:
+    """The names in the package lists, read like setup.sh does"""
+    return {line for text in lists for line in lines(text) if not line.startswith("#")}
+
+
+def parse_removal(output: str) -> dict[str, int]:
+    """pacman -Rsp --print-format "%n %s": each name with its installed bytes"""
+    sizes: dict[str, int] = {}
+    for line in lines(output):
+        name, _, size = line.partition(" ")
+        sizes[name] = int(size) if size.isdigit() else 0
+    return sizes
+
+
+def orphans() -> dict[str, int]:
+    """What pacman -Rns would remove with the orphans, minus every listed package.
+
+    A listed package can be installed as a dependency, and then counts as an
+    orphan. The rest is removed without -s: if a kept package still needs one
+    of them, pacman refuses the whole removal instead of breaking it.
+    """
+    texts = [path.read_text() for path in sorted(PACKAGE_LISTS.glob("*.txt"))]
+    if not texts:
+        # Without the lists nothing says what's wanted
+        return {}
+    listed = listed_packages(texts)
+    unlisted = [name for name in lines(run("pacman", "-Qdtq").stdout) if name not in listed]
+    if not unlisted:
+        return {}
+    removal = parse_removal(run("pacman", "-Rsp", "--print-format", "%n %s", "--", *unlisted).stdout)
+    return {name: size for name, size in removal.items() if name not in listed}
+
+
+def scan_orphans() -> tuple[int, str, str]:
+    found = orphans()
+    return sum(found.values()), tr("%1 packages nothing needs any more", len(found)), ""
+
+
+def clean_orphans() -> str:
+    found = orphans()
+    if not found:
+        return ""
+    return privileged("/usr/bin/pacman", "-Rn", "--noconfirm", "--", *sorted(found))
+
+
 # Journal ---------------------------------------------------------------------
 
 
@@ -267,6 +320,7 @@ PLACES = {
     "trash": Place(tr("Trash"), "gio", scan_trash, clean_trash),
     "nix": Place(tr("Unused Nix packages"), "nix-collect-garbage", scan_nix, clean_nix),
     "pacman": Place(tr("Package cache"), "paccache", scan_pacman, clean_pacman),
+    "orphans": Place(tr("Orphaned packages"), "pacman", scan_orphans, clean_orphans),
     "app-cache": Place(tr("App caches"), "du", scan_app_caches, clean_app_caches),
     "flatpak": Place(tr("Flatpak leftovers"), "flatpak", scan_flatpak, clean_flatpak),
     "gradle": Place(tr("Gradle caches"), "du", scan_gradle, clean_gradle),

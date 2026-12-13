@@ -40,5 +40,18 @@ class Names(unittest.TestCase):
         self.assertEqual(cleanup.old_generations(["profile", "channels"], []), [])
 
 
+class Packages(unittest.TestCase):
+    def test_lists_without_comments_and_empty_lines(self) -> None:
+        lists = ["# The session\nhyprland\n\nddcutil\n", "  # AUR\nyay\n"]
+        self.assertEqual(cleanup.listed_packages(lists), {"hyprland", "ddcutil", "yay"})
+
+    def test_removal_with_sizes(self) -> None:
+        output = "rust 524288000\ncmake 73400320\n"
+        self.assertEqual(cleanup.parse_removal(output), {"rust": 524288000, "cmake": 73400320})
+
+    def test_removal_without_a_size(self) -> None:
+        self.assertEqual(cleanup.parse_removal("meson\n"), {"meson": 0})
+
+
 if __name__ == "__main__":
     unittest.main()
