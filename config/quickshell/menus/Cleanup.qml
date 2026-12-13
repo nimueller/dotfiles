@@ -19,6 +19,8 @@ Singleton {
     property bool scanAgain: false // the running scan is from before a cleanup
     // Not cleaner.running: a binding to it still says true in onExited
     readonly property bool busy: cleaning !== ""
+    // A scan takes half a minute; until then the items are the last scan's
+    readonly property bool scanning: scanner.running
 
     function size(bytes) {
         const gib = 1073741824;

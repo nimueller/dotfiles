@@ -48,6 +48,14 @@ Popup {
 
     Label {
         Layout.fillWidth: true
+        visible: Cleanup.scanned && Cleanup.scanning
+        text: I18n.tr("Looking at the disk…")
+        color: Theme.subtext0
+        font.pixelSize: 11
+    }
+
+    Label {
+        Layout.fillWidth: true
         visible: !Cleanup.items.length
         text: Cleanup.scanned ? I18n.tr("Nothing to clean up") : I18n.tr("Looking at the disk…")
         color: Theme.subtext0
@@ -160,11 +168,13 @@ Popup {
 
                     Label {
                         Layout.fillWidth: true
-                        text: I18n.tr("Only these are removed")
+                        text: Cleanup.scanning ? I18n.tr("Looking at the disk…") : I18n.tr("Only these are removed")
                         color: Theme.overlay1
                         font.pixelSize: 11
                     }
+                    // Only once the list is the current one
                     IconButton {
+                        visible: !Cleanup.scanning
                         text: entry.cleaning ? I18n.tr("Clearing…") : I18n.tr("Remove %1", entry.modelData.contents?.length ?? 0)
                         accent: Theme.red
                         active: true
