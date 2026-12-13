@@ -3,7 +3,7 @@
 """What can go from the disk, for the cleanup menu (Cleanup.qml).
 
   cleanup.py scan
-  cleanup.py clean <id>
+  cleanup.py clean <id> [<name> …]
 
 scan prints one JSON object, biggest first, without what's next to nothing or
 what this machine doesn't have:
@@ -12,6 +12,8 @@ what this machine doesn't have:
    "detail": "…", "bytes": 11500000000, "blocked": ""}]}
 
 blocked says why it can't go right now (a running program), for the menu.
+Orphaned packages also carry "contents": [["name", bytes], …], for the menu to
+list them before anything goes; clean then only removes the names it's given.
 clean prints {"ok": true} or {"error": "…"}.
 
 There is no searching for "junk": this is a fixed list of places that are
@@ -26,6 +28,7 @@ that owns it. A cache of a running program stays. Two limits matter:
 - nix: the current generations stay, older ones can't be rolled back to.
 """
 
+import functools
 import json
 import re
 import shutil
@@ -220,6 +223,8 @@ def parse_removal(output: str) -> dict[str, int]:
     return sizes
 
 
+# Once per run: scan asks for the size and for the list
+@functools.cache
 def orphans() -> dict[str, int]:
     """What pacman -Rns would remove with the orphans, minus every listed package.
 
@@ -241,14 +246,16 @@ def orphans() -> dict[str, int]:
 
 def scan_orphans() -> tuple[int, str, str]:
     found = orphans()
-    return sum(found.values()), tr("%1 packages nothing needs any more", len(found)), ""
+    return sum(found.values()), tr("%1 packages nothing depends on any more", len(found)), ""
 
 
-def clean_orphans() -> str:
+def clean_orphans(confirmed: list[str]) -> str:
+    """Only what the menu listed and is still an orphan now"""
     found = orphans()
-    if not found:
+    names = sorted(name for name in set(confirmed) if name in found)
+    if not names:
         return ""
-    return privileged("/usr/bin/pacman", "-Rn", "--noconfirm", "--", *sorted(found))
+    return privileged("/usr/bin/pacman", "-Rn", "--noconfirm", "--", *names)
 
 
 # Journal ---------------------------------------------------------------------
@@ -313,22 +320,30 @@ class Place:
     title: str
     tool: str
     scan: Callable[[], tuple[int, str, str]]  # bytes, detail, blocked
-    clean: Callable[[], str]  # the error, "" if it worked
+    clean: Callable[[list[str]], str]  # given the confirmed names; the error, "" if it worked
+    # What the menu lists to be confirmed (name → bytes); clean then only
+    # removes the confirmed names
+    contents: Callable[[], dict[str, int]] | None = None
+
+
+def ignoring_names(clean: Callable[[], str]) -> Callable[[list[str]], str]:
+    """A clean for a place the menu doesn't list the contents of"""
+    return lambda _confirmed: clean()
 
 
 PLACES = {
-    "trash": Place(tr("Trash"), "gio", scan_trash, clean_trash),
-    "nix": Place(tr("Unused Nix packages"), "nix-collect-garbage", scan_nix, clean_nix),
-    "pacman": Place(tr("Package cache"), "paccache", scan_pacman, clean_pacman),
-    "orphans": Place(tr("Orphaned packages"), "pacman", scan_orphans, clean_orphans),
-    "app-cache": Place(tr("App caches"), "du", scan_app_caches, clean_app_caches),
-    "flatpak": Place(tr("Flatpak leftovers"), "flatpak", scan_flatpak, clean_flatpak),
-    "gradle": Place(tr("Gradle caches"), "du", scan_gradle, clean_gradle),
-    "journal": Place(tr("System logs"), "journalctl", scan_journal, clean_journal),
+    "trash": Place(tr("Trash"), "gio", scan_trash, ignoring_names(clean_trash)),
+    "nix": Place(tr("Unused Nix packages"), "nix-collect-garbage", scan_nix, ignoring_names(clean_nix)),
+    "pacman": Place(tr("Package cache"), "paccache", scan_pacman, ignoring_names(clean_pacman)),
+    "orphans": Place(tr("Orphaned packages"), "pacman", scan_orphans, clean_orphans, orphans),
+    "app-cache": Place(tr("App caches"), "du", scan_app_caches, ignoring_names(clean_app_caches)),
+    "flatpak": Place(tr("Flatpak leftovers"), "flatpak", scan_flatpak, ignoring_names(clean_flatpak)),
+    "gradle": Place(tr("Gradle caches"), "du", scan_gradle, ignoring_names(clean_gradle)),
+    "journal": Place(tr("System logs"), "journalctl", scan_journal, ignoring_names(clean_journal)),
 }
 
 
-def scan_place(item: tuple[str, Place]) -> dict[str, str | int] | None:
+def scan_place(item: tuple[str, Place]) -> dict[str, object] | None:
     key, place = item
     if not shutil.which(place.tool):
         return None
@@ -338,19 +353,27 @@ def scan_place(item: tuple[str, Place]) -> dict[str, str | int] | None:
         return None
     if size < WORTH_SHOWING:
         return None
-    return {"id": key, "title": place.title, "detail": detail, "bytes": size, "blocked": blocked}
+    entry: dict[str, object] = {"id": key, "title": place.title, "detail": detail, "bytes": size, "blocked": blocked}
+    if place.contents:
+        entry["contents"] = sorted(place.contents().items())
+    return entry
+
+
+def entry_bytes(entry: dict[str, object]) -> int:
+    size = entry["bytes"]
+    return size if isinstance(size, int) else 0
 
 
 def scan() -> dict[str, object]:
     with ThreadPoolExecutor() as pool:
         found = [item for item in pool.map(scan_place, PLACES.items()) if item]
-    found.sort(key=lambda item: int(item["bytes"]), reverse=True)
+    found.sort(key=entry_bytes, reverse=True)
     return {"free": shutil.disk_usage(HOME).free, "items": found}
 
 
-def clean(key: str) -> dict[str, object]:
+def clean(key: str, confirmed: list[str]) -> dict[str, object]:
     try:
-        error = PLACES[key].clean()
+        error = PLACES[key].clean(confirmed)
     except OSError as e:
         error = str(e)
     return {"error": error} if error else {"ok": True}
@@ -360,8 +383,8 @@ def main() -> None:
     args = sys.argv[1:]
     if args == ["scan"]:
         print(json.dumps(scan()))
-    elif len(args) == 2 and args[0] == "clean" and args[1] in PLACES:
-        print(json.dumps(clean(args[1])))
+    elif len(args) >= 2 and args[0] == "clean" and args[1] in PLACES:
+        print(json.dumps(clean(args[1], args[2:])))
     else:
         sys.exit(__doc__)
 

@@ -1,5 +1,6 @@
 # pyright: strict
 import unittest
+from unittest import mock
 
 from helpers import load
 
@@ -51,6 +52,32 @@ class Packages(unittest.TestCase):
 
     def test_removal_without_a_size(self) -> None:
         self.assertEqual(cleanup.parse_removal("meson\n"), {"meson": 0})
+
+
+
+class ConfirmedRemoval(unittest.TestCase):
+    def setUp(self) -> None:
+        self.removed: list[tuple[str, ...]] = []
+
+        def orphans() -> dict[str, int]:
+            return {"rust": 1, "cmake": 2}
+
+        def privileged(*command: str) -> str:
+            self.removed.append(command)
+            return ""
+
+        for name, replacement in (("orphans", orphans), ("privileged", privileged)):
+            patch = mock.patch.object(cleanup, name, replacement)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_only_confirmed_orphans_go(self) -> None:
+        cleanup.clean_orphans(["rust", "linux", "rust"])
+        self.assertEqual(self.removed, [("/usr/bin/pacman", "-Rn", "--noconfirm", "--", "rust")])
+
+    def test_nothing_confirmed_removes_nothing(self) -> None:
+        cleanup.clean_orphans([])
+        self.assertEqual(self.removed, [])
 
 
 if __name__ == "__main__":
