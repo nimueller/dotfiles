@@ -40,6 +40,9 @@ Scope {
         return flow.supplementaryMessage;
     }
     property string command: ""
+    // Wrong passwords left before pam_faillock locks the account (lock-lockout
+    // tries); -1 while unknown
+    property int triesLeft: -1
 
     function submit() {
         if (!asking) {
@@ -82,12 +85,22 @@ Scope {
         capsLock = isUpper !== isShifted;
     }
 
+    function wrongPasswordText() {
+        if (triesLeft === 1) {
+            return I18n.tr("Wrong password. One more wrong one locks the account for a while.");
+        }
+        if (triesLeft > 1) {
+            return I18n.tr("Wrong password, %1 tries left.", triesLeft);
+        }
+        return I18n.tr("Wrong password, try again.");
+    }
+
     function errorText() {
         if (flow?.supplementaryIsError && flow.supplementaryMessage !== "") {
             return flow.supplementaryMessage;
         }
         if (wasWrong && asking) {
-            return I18n.tr("Wrong password, try again.");
+            return wrongPasswordText();
         }
         return "";
     }
@@ -99,6 +112,8 @@ Scope {
             root.command = "";
             root.capsLock = root.osd.locks.caps;
             root.osd.refreshLocks();
+            root.triesLeft = -1;
+            tries.running = true;
             if (root.flow?.actionId === root.execAction) {
                 pkexecLine.running = true;
             }
@@ -111,6 +126,30 @@ Scope {
 
         function onLocksChanged() {
             root.capsLock = root.osd.locks.caps;
+        }
+    }
+
+    // Count again after each wrong password
+    Connections {
+        target: root.flow
+
+        function onAuthenticationFailed() {
+            tries.running = true;
+        }
+    }
+
+    Process {
+        id: tries
+
+        command: ["lock-lockout", "tries"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    root.triesLeft = JSON.parse(text).triesLeft;
+                } catch (error) {
+                    console.warn("polkit: lock-lockout tries isn't JSON");
+                }
+            }
         }
     }
 
