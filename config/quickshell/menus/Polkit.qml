@@ -28,7 +28,11 @@ Scope {
     readonly property var flow: agent.flow
     readonly property bool asking: flow?.isResponseRequired ?? false
     readonly property bool wasWrong: flow?.failed ?? false
-    readonly property bool capsLock: osd.locks.caps
+    // Caps Lock: the OSD's state as the dialog opens, then what the typed
+    // keys say. The OSD only learns of the key through Hyprland's bind and
+    // `hyprctl devices`, which didn't follow while the dialog had the
+    // keyboard; the field sees every key itself.
+    property bool capsLock: false
     readonly property string infoText: {
         if (!flow || flow.supplementaryIsError) {
             return "";
@@ -61,6 +65,23 @@ Scope {
         return words.slice(start).join(" ");
     }
 
+    // A letter in upper case without Shift, or in lower case with it, means
+    // Caps Lock is on; the Caps Lock key itself flips it
+    function noteCapsLock(event) {
+        if (event.key === Qt.Key_CapsLock) {
+            capsLock = !capsLock;
+            return;
+        }
+        const letter = event.text;
+        const isLetter = letter.length === 1 && letter.toLowerCase() !== letter.toUpperCase();
+        if (!isLetter) {
+            return;
+        }
+        const isUpper = letter === letter.toUpperCase();
+        const isShifted = (event.modifiers & Qt.ShiftModifier) !== 0;
+        capsLock = isUpper !== isShifted;
+    }
+
     function errorText() {
         if (flow?.supplementaryIsError && flow.supplementaryMessage !== "") {
             return flow.supplementaryMessage;
@@ -76,10 +97,20 @@ Scope {
 
         onAuthenticationRequestStarted: {
             root.command = "";
+            root.capsLock = root.osd.locks.caps;
             root.osd.refreshLocks();
             if (root.flow?.actionId === root.execAction) {
                 pkexecLine.running = true;
             }
+        }
+    }
+
+    // The state read as the dialog opened
+    Connections {
+        target: root.osd
+
+        function onLocksChanged() {
+            root.capsLock = root.osd.locks.caps;
         }
     }
 
@@ -207,6 +238,7 @@ Scope {
                         accent: Theme.lavender
                         placeholder: root.asking ? I18n.tr("Password") : I18n.tr("Checking…")
                         onAccepted: root.submit()
+                        onKeyPressed: event => root.noteCapsLock(event)
                     }
 
                     Label {
