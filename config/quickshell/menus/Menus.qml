@@ -25,6 +25,7 @@ Singleton {
         "cleanup",
         "disks",
         "kdeconnect",
+        "keybinds",
         "network",
         "power",
         "scan",

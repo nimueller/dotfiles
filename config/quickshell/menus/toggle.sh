@@ -2,8 +2,8 @@
 # Open a menu, or close it if it's already open.
 #   toggle.sh <menu>
 #       audio, battery, battery-history, bluetooth, calendar, cleanup, disks,
-#       kdeconnect, network, notifications, overview, power, scan, settings,
-#       system, window, launcher or clipboard
+#       kdeconnect, keybinds, network, notifications, overview, power, scan,
+#       settings, system, window, launcher or clipboard
 #   toggle.sh daemon|overview --start|--restart
 #       start a resident process (Hyprland), or restart it to apply changes;
 #       the daemon through systemd (quickshell-daemon.service)
