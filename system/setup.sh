@@ -29,7 +29,8 @@
 # 13. home CA: the system trusts the CA of one's own servers, kept on the
 #     machine in ~/.config/home-ca.crt, not in the repo
 # 14. WireGuard DNS: a tunnel that carries all traffic answers all names,
-#     too (wireguard-dns.sh)
+#     too, and starts again when it came up before the network
+#     (wireguard-dns.sh)
 # 15. hardware clock: the NTP time is written to it at shutdown, so the next
 #     boot starts with the right time instead of waiting for NTP
 # shellcheck disable=SC2024 # the redirects only give pacman's questions the terminal
@@ -680,7 +681,8 @@ setup_home_ca() {
 }
 
 # NetworkManager runs it when a connection comes up; it changes only
-# WireGuard connections that carry all traffic (wireguard-dns.sh)
+# WireGuard connections that carry all traffic, and restarts them when they
+# came up before the network (wireguard-dns.sh)
 setup_wireguard_dns() {
     echo "== WireGuard DNS"
     if ! has_command nmcli; then
