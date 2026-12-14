@@ -13,6 +13,8 @@ xdg-desktop-portal-hyprland
 xdg-desktop-portal-gtk
 pipewire
 pipewire-pulse
+# The timers' alarm sound (quickshell/menus/Timers.qml)
+sound-theme-freedesktop
 wireplumber
 networkmanager
 upower
@@ -22,7 +24,6 @@ bluez-utils
 squeekboard
 brightnessctl
 ddcutil
-polkit-gnome
 gnome-keyring
 
 # Programs the desktop config calls: terminal, file manager (with Python

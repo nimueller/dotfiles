@@ -324,6 +324,7 @@ in
       my-pkgs.wake-pc # wakes a computer by its name through the FRITZ!Box (secret-tool from libsecret)
       my-pkgs.after-unlock # autostarts that need the keyring (config/hypr/autostart.lua)
       my-pkgs.lock-screen # hyprlock, with the on-screen keyboard in the touch mode
+      my-pkgs.share-picker # what to share of the screen (config/hypr/xdph.conf)
       my-pkgs.lock-media # the media player on the lock screen
       my-pkgs.lock-lockout # the lock screen's time left after too many wrong passwords
       my-pkgs.laptop-idle # dims and suspends laptops when idle (config/hypr/hypridle.conf)

@@ -20,13 +20,14 @@ import Quickshell.Io
 // of Brave's audio streams (audio-tabs.py), the
 // night light's schedule, the Bluetooth pairing agent, the fixed folders in Files' sidebar and the
 // warnings about a full memory, an overloaded CPU, a full disk or a low
-// battery (the laptop's or a wireless device's). The bar menus and the
-// windows opened from them live here too, created only while open
-// (Menus.qml).
+// battery (the laptop's or a wireless device's), the polkit password
+// dialog and the countdown timers. The bar menus and the windows opened
+// from them live here too, created only while open (Menus.qml).
 //
 //   toggle.sh audio|battery|...        open/close a menu (Menus.names)
 //   SUPER+D / toggle.sh launcher       show/hide the launcher
 //   SUPER+V / toggle.sh clipboard      show/hide the clipboard history
+//   ALT+Tab                            the window switcher (WindowSwitcher.qml)
 //   toggle.sh notifications            open/close the notification center
 //   ipc.sh notifications dnd|clear     do not disturb / clear all from scripts
 //   hl.dsp.event("quickshell-osd volume +5")    keybinds.lua: volume +/-N,
@@ -65,7 +66,15 @@ ShellRoot {
         osd: osd
     }
 
+    // The password dialog for pkexec, udisks & co.
+    Polkit {
+        osd: osd
+    }
+
     Launcher {}
+
+    // ALT + Tab
+    WindowSwitcher {}
 
     Clipboard {}
 
@@ -87,6 +96,10 @@ ShellRoot {
 
     // The Bluetooth pairing agent (bluetooth-agent.py), all the time
     readonly property var bluetoothAgent: BluetoothAgent
+
+    // Countdown timers from the launcher: loaded at the start, so one that
+    // ran out while the daemon was down rings right away
+    readonly property var timers: Timers
 
     // KDE Connect phones for the bar (kdeconnect.py)
     PhoneStatus {
