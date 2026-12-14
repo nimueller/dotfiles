@@ -11,7 +11,9 @@ Popup {
     property real now: Date.now()
 
     name: "notifications"
-    cardWidth: 400
+    // Room for the header in German: title, badge, "Stummschalten" and
+    // "Leeren" take 407 px, and at 400 "Leeren" was cut off
+    cardWidth: 460
     resident: true
 
     // The row with how long to silence them is open
