@@ -24,7 +24,6 @@ bluez-utils
 squeekboard
 brightnessctl
 ddcutil
-polkit-gnome
 gnome-keyring
 
 # Programs the desktop config calls: terminal, file manager (with Python

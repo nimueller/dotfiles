@@ -20,9 +20,9 @@ import Quickshell.Io
 // of Brave's audio streams (audio-tabs.py), the
 // night light's schedule, the Bluetooth pairing agent, the fixed folders in Files' sidebar and the
 // warnings about a full memory, an overloaded CPU, a full disk or a low
-// battery (the laptop's or a wireless device's), and the countdown timers.
-// The bar menus and the windows opened from them live here too, created only
-// while open (Menus.qml).
+// battery (the laptop's or a wireless device's), the polkit password
+// dialog and the countdown timers. The bar menus and the windows opened
+// from them live here too, created only while open (Menus.qml).
 //
 //   toggle.sh audio|battery|...        open/close a menu (Menus.names)
 //   SUPER+D / toggle.sh launcher       show/hide the launcher
@@ -62,6 +62,11 @@ ShellRoot {
     // No idle lock while videos play, games run or Sunshine streams
     StayAwake {
         id: stayAwake
+        osd: osd
+    }
+
+    // The password dialog for pkexec, udisks & co.
+    Polkit {
         osd: osd
     }
 
