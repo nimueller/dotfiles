@@ -127,6 +127,14 @@ exec notify-send -p -r "$6" -a System -u "$1" -i "$2" -A "show=$7" -- "$3" "$4$t
         id: unitsNote
     }
 
+    // A failed service: critical and red, like a timer that ran out
+    TintedIcon {
+        id: errorIcon
+
+        name: "status/dialog-error-symbolic"
+        color: Theme.red
+    }
+
     function check(text) {
         const v = {};
         const disks = [];
@@ -211,7 +219,7 @@ exec notify-send -p -r "$6" -a System -u "$1" -i "$2" -A "show=$7" -- "$3" "$4$t
             summary = I18n.tr("A service has failed");
         }
         const body = names.join(", ");
-        unitsNote.send("normal", "dialog-error", summary, body, "", journalCommand(fresh));
+        unitsNote.send("critical", errorIcon.icon, summary, body, "", journalCommand(fresh));
     }
 
     // kitty with the journal of these units since boot, the system's first
