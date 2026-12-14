@@ -8,7 +8,8 @@
 # 2. PAM: unlock the `login` keyring with the login password on TTY logins
 #    and at the lock screen, and keep its password in step with `passwd`;
 #    the lock screen counts its failed tries on its own and then waits only
-#    a minute (pam-hyprlock)
+#    a minute (pam-hyprlock); elsewhere (sudo, polkit, TTY) 5 wrong
+#    passwords lock the account for 10 minutes, instead of 3
 # 3. login: LightDM logs in by itself and the session locks right away
 #    (config/hypr/autostart.lua), so a Wake-on-LAN boot reaches Sunshine
 # 4. logind: the power button opens the power menu instead of shutting down
@@ -49,6 +50,8 @@ rules_dir=/etc/udev/rules.d
 home_ca=$HOME/.config/home-ca.crt
 home_ca_anchor=/etc/ca-certificates/trust-source/anchors/home-ca.crt
 wireguard_dns=/etc/NetworkManager/dispatcher.d/60-wireguard-dns
+# Wrong passwords before pam_faillock locks the account (faillock.conf)
+password_tries=5
 # Created by systemd-timesyncd once it has synchronized the clock
 timesync_flag=/run/systemd/timesync/synchronized
 
@@ -188,6 +191,27 @@ setup_lock_screen() {
     question+=" instead of locking the account for 10 minutes after 3 (PAM)?"
     if ask "$question"; then
         sudo install -m 644 "$dir/pam-hyprlock" "$pam"
+    fi
+}
+
+# pam_faillock's default of 3 wrong passwords; faillock.conf is a backup file
+# of the pam package, so pacman keeps the change
+setup_password_tries() {
+    echo "== Password tries"
+    local conf=/etc/security/faillock.conf
+    if grep -qE "^deny = $password_tries\$" "$conf"; then
+        echo "The account locks only after $password_tries wrong passwords"
+        return
+    fi
+    local question="Lock the account for 10 minutes only after $password_tries wrong passwords"
+    question+=" (sudo, password dialogs, TTY) instead of 3?"
+    if ! ask "$question"; then
+        return
+    fi
+    if grep -qE '^#? ?deny = ' "$conf"; then
+        sudo sed -i -E "s/^#? ?deny = .*/deny = $password_tries/" "$conf"
+    else
+        echo "deny = $password_tries" | sudo tee -a "$conf" >/dev/null
     fi
 }
 
@@ -753,6 +777,7 @@ main() {
     for step in \
         setup_keyring \
         setup_lock_screen \
+        setup_password_tries \
         setup_login \
         setup_power_button \
         setup_firewall \
