@@ -15,12 +15,18 @@ state that differs from its last sample is appended to
 
 awake.csv next to it keeps from when to when each device answered, also for
 180 days. A device that sleeps doesn't answer, so this tells use from rest
-while the percentage stays the same. Nothing reads it yet: with a whole
-discharge in it, a percentage that follows the voltage can be turned into
-the charge that's really left. Use at another computer isn't in it.
+while the percentage stays the same. Use at another computer isn't in it.
 
-Prints {"estimates": {key: {"left": ..., "pace": ..., "measured": ...}}} for
-each draining device whose pace is known:
+Some devices report a percentage that follows the cell's voltage: it falls
+slowly at first and races through the last third. CURVES turns it into the
+share of the time awake that's really left, measured over one whole
+discharge in awake.csv; the estimates and the menu use that charge, while
+samples.csv keeps what the device reported, for the next measurement.
+
+Prints {"charges": {key: {"reported": ..., "left": ...}}, "estimates": {key:
+{...}}}: `charges` for each device passed in that has a curve, the percent
+passed in and the charge really left at it, and `estimates` for each
+draining device whose pace is known:
   left      seconds until empty at that pace
   pace      percent per second
   measured  "now": since this charge; "before": not enough of that yet, so
@@ -46,6 +52,7 @@ after a load.
 import csv
 import fcntl
 import io
+import itertools
 import json
 import os
 import sys
@@ -67,6 +74,33 @@ USE_GAP = HOUR / 2
 USE_MAX_AGE = DAY
 # Corsair devices are asked every two minutes: one missed answer is no sleep
 AWAKE_GAP = 5 * 60
+# Reported percent → percent of the time awake left, by key; in between
+# linear. The mouse lasted about 70 hours awake from full.
+CURVES: dict[str, list[tuple[float, float]]] = {
+    "Corsair mouse": [
+        (0, 0),
+        (5, 0.4),
+        (10, 0.8),
+        (15, 1.3),
+        (20, 1.9),
+        (25, 2.7),
+        (30, 3.6),
+        (35, 5.2),
+        (40, 14),
+        (45, 26),
+        (50, 42.6),
+        (55, 54.2),
+        (60, 61.5),
+        (65, 65.7),
+        (70, 70.8),
+        (75, 76.4),
+        (80, 82.2),
+        (85, 87.2),
+        (90, 90.9),
+        (95, 95.5),
+        (100, 100),
+    ],
+}
 STATES = {"charging": "c", "draining": "d", "unknown": "u"}
 CHARGING = "c"
 DRAINING = "d"
@@ -221,6 +255,41 @@ def add_answer(times: list[Awake], key: str, answered: float) -> list[Awake]:
     return [extended if awake is last else awake for awake in times]
 
 
+# ---------- The charge really left ----------
+
+
+def charge_left(key: str, percent: float) -> float:
+    """The reported percent through the device's curve, unchanged without one"""
+    curve = CURVES.get(key)
+    if curve is None:
+        return percent
+    for (low, low_left), (high, high_left) in itertools.pairwise(curve):
+        if low <= percent <= high:
+            share = (percent - low) / (high - low)
+            return low_left + share * (high_left - low_left)
+    # Outside 0 to 100
+    return percent
+
+
+def charges_left(devices: list[Sample]) -> dict[str, dict[str, float]]:
+    """The reported percent and the charge really left of the devices that
+    have a curve, by key"""
+    found: dict[str, dict[str, float]] = {}
+    for device in devices:
+        if device.key in CURVES:
+            left = round(charge_left(device.key, device.percent), 1)
+            found[device.key] = {"reported": device.percent, "left": left}
+    return found
+
+
+def with_charge_left(stretch: list[Sample]) -> list[Sample]:
+    converted: list[Sample] = []
+    for sample in stretch:
+        left = charge_left(sample.key, sample.percent)
+        converted.append(Sample(sample.time, sample.key, left, sample.state))
+    return converted
+
+
 # ---------- The estimate ----------
 
 
@@ -303,7 +372,9 @@ def estimate(samples: list[Sample], now: float) -> Estimate | None:
     now and a pace is known"""
     if samples == [] or samples[-1].state != DRAINING:
         return None
-    stretches = charges(samples)
+    # Cut by the reported percent: a small recovery of the voltage can be
+    # a big step of the charge really left
+    stretches = [with_charge_left(stretch) for stretch in charges(samples)]
     average = average_estimate(stretches, now)
     current = stretches[-1]
     use_pace = recent_pace(current, now)
@@ -393,7 +464,11 @@ def main(args: list[str]) -> int:
     record_awake(answers, now)
     keys = [device.key for device in devices]
     found = estimates(samples, keys, now)
-    print(json.dumps({"estimates": {key: vars(value) for key, value in found.items()}}))
+    output = {
+        "charges": charges_left(devices),
+        "estimates": {key: vars(value) for key, value in found.items()},
+    }
+    print(json.dumps(output))
     return 0
 
 

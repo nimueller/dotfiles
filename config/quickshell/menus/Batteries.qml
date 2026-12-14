@@ -13,7 +13,10 @@ import Quickshell.Services.UPower
 // them and fills in `estimates` (device-battery-log.py).
 //
 // Each entry of `devices` is { key, name, ownName, kind, percent,
-// isCharging, isFull, isChargeKnown, isDraining, updated }: `key` names the device the same in
+// reportedPercent, isCharging, isFull, isChargeKnown, isDraining, updated }:
+// `percent` is the charge really left where device-battery-log.py has a
+// curve for the device, `reportedPercent` what the device itself says;
+// `key` names the device the same in
 // every language, for the name given to it in Machine Settings
 // (LocalSettings.deviceNames), else `name` is its `ownName`; `kind` picks
 // its glyph ("mouse", "keyboard", ..., "device"); `isCharging` is also
@@ -71,6 +74,9 @@ Singleton {
     // How long each draining device lasts, by key, as device-battery-log.py
     // prints them: { left, pace, measured }
     property var estimates: ({})
+    // The charge really left of the devices with a curve, by key, as
+    // device-battery-log.py prints them: { reported, left }
+    property var charges: ({})
 
     readonly property var devices: {
         const all = [];
@@ -133,7 +139,8 @@ Singleton {
             name: givenName(key, key),
             ownName: key,
             kind: upowerKind(device.type),
-            percent: percent(device),
+            percent: chargeLeft(key, percent(device)),
+            reportedPercent: percent(device),
             isCharging: isCharging,
             isFull: state === UPowerDeviceState.FullyCharged,
             isChargeKnown: true,
@@ -155,7 +162,8 @@ Singleton {
             name: givenName(key, ownName),
             ownName: ownName,
             kind: device.kind,
-            percent: device.percent,
+            percent: chargeLeft(key, device.percent),
+            reportedPercent: device.percent,
             isCharging: isFilling || isFull,
             isFull: isFull,
             isChargeKnown: !isMisleading,
@@ -172,13 +180,25 @@ Singleton {
             name: givenName(key, key),
             ownName: key,
             kind: device.kind,
-            percent: device.percent,
+            percent: chargeLeft(key, device.percent),
+            reportedPercent: device.percent,
             isCharging: true,
             isFull: false,
             isChargeKnown: true,
             isDraining: false,
             updated: 0
         };
+    }
+
+    // The charge really left at the reported percent, where it's known for
+    // that percent; until then, as after each change for a few seconds,
+    // the reported one, which is never lower
+    function chargeLeft(key, reported) {
+        const charge = charges[key];
+        if (charge && charge.reported === reported) {
+            return charge.left;
+        }
+        return reported;
     }
 
     // The model, else the kind of device, as upowerKey() has it

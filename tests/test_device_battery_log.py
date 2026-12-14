@@ -178,6 +178,55 @@ class Estimate(unittest.TestCase):
         self.assertEqual(list(found), ["Mouse"])
 
 
+# Reported 50 % is a tenth of the charge, as with a voltage that drops fast
+CURVE = [(0, 0), (50, 10), (100, 100)]
+
+
+@mock.patch.dict(log.CURVES, {"Mouse": CURVE})
+class ChargeLeft(unittest.TestCase):
+    def test_points_of_the_curve(self) -> None:
+        self.assertEqual(log.charge_left("Mouse", 50), 10)
+        self.assertEqual(log.charge_left("Mouse", 100), 100)
+        self.assertEqual(log.charge_left("Mouse", 0), 0)
+
+    def test_between_points_linear(self) -> None:
+        self.assertAlmostEqual(log.charge_left("Mouse", 25), 5)
+        self.assertAlmostEqual(log.charge_left("Mouse", 75), 55)
+
+    def test_without_curve_unchanged(self) -> None:
+        self.assertEqual(log.charge_left("Keyboard", 25), 25)
+
+    def test_outside_the_curve_unchanged(self) -> None:
+        self.assertEqual(log.charge_left("Mouse", 101), 101)
+
+    def test_charges_only_with_a_curve(self) -> None:
+        devices = [sample(0, 75), sample(0, 75, key="Keyboard")]
+        self.assertEqual(log.charges_left(devices), {"Mouse": {"reported": 75, "left": 55}})
+
+    def test_estimate_uses_the_charge_left(self) -> None:
+        # Reported 100 → 50 in 18 hours is 90 % of the charge: 5 % an hour,
+        # so the 10 % left last 2 hours, not another 18
+        samples = [sample(18, 100), sample(0, 50)]
+        estimate = log.estimate(samples, NOW)
+        self.assertAlmostEqual(estimate.pace * HOUR, 5)
+        self.assertAlmostEqual(estimate.left, 2 * HOUR)
+
+    def test_rise_is_judged_by_the_reported_percent(self) -> None:
+        # 50 → 54 reported is a small recovery, though 10 → 17.2 left
+        samples = [sample(20, 100), sample(10, 50), sample(5, 54), sample(0, 50)]
+        estimate = log.estimate(samples, NOW)
+        self.assertAlmostEqual(estimate.pace * HOUR, 90 / 20)
+
+    def test_the_mouse_curve_rises(self) -> None:
+        for curve in log.CURVES.values():
+            points = [reported for reported, _ in curve]
+            lefts = [left for _, left in curve]
+            self.assertEqual(points, sorted(points))
+            self.assertEqual(lefts, sorted(lefts))
+            self.assertEqual(curve[0], (0, 0))
+            self.assertEqual(curve[-1], (100, 100))
+
+
 class Record(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = tempfile.TemporaryDirectory()
