@@ -14,14 +14,20 @@ Rectangle {
     property string title: ""
     property string detail: ""
     property bool selected: false
+    // Set by the picker, so the tiles of a row fill its width
+    property real tileWidth: 256
 
-    readonly property size pictureSize: Qt.size(240, 135)
+    readonly property real padding: 8
+    readonly property size pictureSize: {
+        const width = tileWidth - 2 * padding;
+        return Qt.size(width, Math.round(width * 9 / 16));
+    }
 
     signal clicked
     signal doubleClicked
 
-    implicitWidth: pictureSize.width + 16
-    implicitHeight: column.implicitHeight + 16
+    implicitWidth: tileWidth
+    implicitHeight: column.implicitHeight + 2 * padding
     radius: 10
     color: {
         if (selected) {
@@ -42,7 +48,7 @@ Rectangle {
             left: parent.left
             right: parent.right
             top: parent.top
-            margins: 8
+            margins: tile.padding
         }
         spacing: 6
 

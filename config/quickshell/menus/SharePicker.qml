@@ -112,6 +112,13 @@ Scope {
         property int first: 0
         property int count: 0
 
+        // As many columns as fit tiles of at least minimumTileWidth, and
+        // the tiles stretched to fill the row, so no gap is left at the end
+        readonly property real minimumTileWidth: 220
+        readonly property real tileSpacing: 8
+        readonly property int columns: Math.max(1, Math.floor((width + tileSpacing) / (minimumTileWidth + tileSpacing)))
+        readonly property real tileWidth: Math.floor((width - (columns - 1) * tileSpacing) / columns)
+
         Layout.fillWidth: true
         visible: count > 0
         spacing: 8
@@ -137,7 +144,7 @@ Scope {
 
         Flow {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: section.tileSpacing
 
             Repeater {
                 model: root.choices.slice(section.first, section.first + section.count)
@@ -152,6 +159,7 @@ Scope {
                     icon: modelData.icon
                     title: modelData.title
                     detail: modelData.detail
+                    tileWidth: section.tileWidth
                     selected: root.selected === choice
                     onClicked: root.selected = choice
                     onDoubleClicked: {
@@ -234,7 +242,7 @@ Scope {
                         spacing: 14
 
                         Header {
-                            glyph: Theme.glyph(0xf0379) // 󰍹
+                            glyph: Theme.glyph(0xf1483) // 󱒃
                             accent: Theme.mauve
                             title: I18n.tr("Share your screen")
                         }
@@ -287,7 +295,7 @@ Scope {
                                 onClicked: root.answer("")
                             }
                             IconButton {
-                                glyph: Theme.glyph(0xf0379) // 󰍹
+                                glyph: Theme.glyph(0xf1483) // 󱒃
                                 text: I18n.tr("Share")
                                 accent: Theme.mauve
                                 active: root.choices.length > 0
