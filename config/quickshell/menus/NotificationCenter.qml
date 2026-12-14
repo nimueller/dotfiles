@@ -11,8 +11,37 @@ Popup {
     property real now: Date.now()
 
     name: "notifications"
-    cardWidth: 400
+    // Room for the header in German: title, badge, "Stummschalten" and
+    // "Leeren" take 407 px, and at 400 "Leeren" was cut off
+    cardWidth: 460
     resident: true
+
+    // The row with how long to silence them is open
+    property bool choosingDnd: false
+
+    function silence(until) {
+        store.setDnd(true, until);
+        choosingDnd = false;
+    }
+
+    // "until 14:30", "until tomorrow 07:00", or "" for no end
+    function dndEndText() {
+        const until = store.dndUntil;
+        if (until === 0) {
+            return "";
+        }
+        const end = new Date(until);
+        const time = Qt.formatTime(end, "HH:mm");
+        const isToday = end.toDateString() === new Date().toDateString();
+        if (isToday) {
+            return I18n.tr("until %1", time);
+        }
+        return I18n.tr("until tomorrow %1", time);
+    }
+
+    onShownChanged: if (!shown) {
+        choosingDnd = false;
+    }
 
     // Keep the ages fresh while open
     Timer {
@@ -29,18 +58,48 @@ Popup {
         title: I18n.tr("Notifications")
         badge: popup.store.history.length || ""
 
+        // On: off again. Off: the choice how long, below
         IconButton {
             glyph: Theme.glyph(0xf009b) // 󰂛
             text: popup.store.dnd ? I18n.tr("Silenced") : I18n.tr("Silence")
             accent: Theme.peach
-            active: popup.store.dnd
-            onClicked: popup.store.setDnd(!popup.store.dnd)
+            active: popup.store.dnd || popup.choosingDnd
+            onClicked: {
+                if (popup.store.dnd) {
+                    popup.store.setDnd(false);
+                } else {
+                    popup.choosingDnd = !popup.choosingDnd;
+                }
+            }
         }
         IconButton {
             visible: popup.store.history.length > 0
             glyph: Theme.glyph(0xf05e9) // 󰗩
             text: I18n.tr("Clear")
             onClicked: popup.store.clear()
+        }
+    }
+
+    // How long to silence them
+    RowLayout {
+        Layout.fillWidth: true
+        visible: popup.choosingDnd && !popup.store.dnd
+        spacing: 6
+
+        IconButton {
+            text: I18n.tr("For an hour")
+            accent: Theme.peach
+            onClicked: popup.silence(popup.store.hourFromNow())
+        }
+        IconButton {
+            text: I18n.tr("Until tomorrow morning")
+            accent: Theme.peach
+            onClicked: popup.silence(popup.store.nextMorning())
+        }
+        IconButton {
+            text: I18n.tr("Until I turn it off")
+            accent: Theme.peach
+            onClicked: popup.silence(0)
         }
     }
 
@@ -56,7 +115,16 @@ Popup {
             anchors.fill: parent
             anchors.leftMargin: 12
             anchors.rightMargin: 12
-            text: popup.store.dnd ? I18n.tr("Do not disturb is on: notifications don't pop up") : I18n.tr("The screen is shared: notifications don't pop up")
+            text: {
+                if (!popup.store.dnd) {
+                    return I18n.tr("The screen is shared: notifications don't pop up");
+                }
+                const end = popup.dndEndText();
+                if (end !== "") {
+                    return I18n.tr("Do not disturb %1: notifications don't pop up", end);
+                }
+                return I18n.tr("Do not disturb is on: notifications don't pop up");
+            }
             font.pixelSize: 11
             color: Theme.peach
         }
@@ -70,14 +138,19 @@ Popup {
         visible: popup.store.history.length === 0
         spacing: 6
 
+        // Full width with the text centred: with Layout.alignment alone the
+        // two sat at the card's left edge (Qt 6.12), centred only on each
+        // other
         Label {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
             text: Theme.glyph(0xf009c) // 󰂜
             font.pixelSize: 32
             color: Theme.surface2
         }
         Label {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
             text: I18n.tr("You're all caught up")
             color: Theme.overlay1
         }
@@ -107,6 +180,7 @@ Popup {
                 popup.close();
             }
             onDismissed: popup.store.remove(modelData)
+            onReplied: text => popup.store.reply(modelData, text)
         }
     }
 }

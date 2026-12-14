@@ -31,11 +31,20 @@ Scope {
     readonly property var history: entries.filter(e => !e.transient)
     property var popups: [] // keys of entries popping up right now
     property bool dnd: false
+    // When do not disturb ends by itself (ms since the epoch), 0 for not
+    // until it's turned off; saved with it, so it survives a restart
+    property real dndUntil: 0
+    // "Until tomorrow" ends at this hour of the next morning
+    readonly property int morningHour: 7
+    readonly property real hour: 60 * 60 * 1000 // ms
     // The screen is shared (Privacy.qml): nothing pops up, like with do not
     // disturb, but without touching (and saving) the user's own setting
     property bool sharing: false
     readonly property bool silenced: dnd || sharing
     property int nextKey: 1
+    // The popup being replied to (NotificationToast.qml): the popups take
+    // the keyboard while it's typed; 0 for none
+    property int replyingKey: 0
 
     // Icon for a notification: its image, the app icon (name or path), or
     // the icon of its desktop entry. Quickshell hands app icons over as
@@ -228,9 +237,34 @@ Scope {
         }
     }
 
-    function setDnd(on) {
+    // Do not disturb on or off; `until` (ms since the epoch) ends it by
+    // itself, 0 keeps it on until it's turned off
+    function setDnd(on, until) {
         dnd = on;
+        dndUntil = on ? (until ?? 0) : 0;
         changed();
+    }
+
+    function hourFromNow() {
+        return Date.now() + hour;
+    }
+
+    // The next morningHour o'clock: tomorrow's, or today's while it's still
+    // night
+    function nextMorning() {
+        const morning = new Date();
+        morning.setHours(morningHour, 0, 0, 0);
+        if (morning.getTime() <= Date.now()) {
+            morning.setDate(morning.getDate() + 1);
+        }
+        return morning.getTime();
+    }
+
+    function endDndIfDue() {
+        const isTimed = dnd && dndUntil > 0;
+        if (isTimed && Date.now() >= dndUntil) {
+            setDnd(false);
+        }
     }
 
     onSilencedChanged: {
@@ -256,6 +290,16 @@ Scope {
     function invoke(key, identifier) {
         const e = entry(key);
         e?.n?.actions.find(a => a.identifier === identifier)?.invoke();
+        remove(key);
+    }
+
+    // Answer an inline reply; like an action, the notification is done then
+    function reply(key, text) {
+        const e = entry(key);
+        e?.n?.sendInlineReply(text);
+        if (replyingKey === key) {
+            replyingKey = 0;
+        }
         remove(key);
     }
 
@@ -293,6 +337,9 @@ Scope {
             try {
                 const saved = JSON.parse(text());
                 root.dnd = saved.dnd ?? false;
+                root.dndUntil = saved.dndUntil ?? 0;
+                // Ended while the daemon wasn't running: off right away
+                Qt.callLater(root.endDndIfDue);
                 root.entries = (saved.entries ?? []).map(e => Object.assign({}, e, {
                         key: root.nextKey++,
                         n: null
@@ -306,6 +353,7 @@ Scope {
         interval: 500
         onTriggered: historyFile.setText(JSON.stringify({
             dnd: root.dnd,
+            dndUntil: root.dndUntil,
             entries: root.entries.filter(e => !e.transient).map(e => ({
                         id: e.id,
                         app: e.app,
@@ -320,12 +368,24 @@ Scope {
         }))
     }
 
+    // Ends a timed do not disturb. A check every so often against the clock
+    // rather than one timer to the end: a timer doesn't count while the
+    // machine sleeps, so after a suspend it would end too late.
+    Timer {
+        running: root.dnd && root.dndUntil > 0
+        interval: 20 * 1000
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.endDndIfDue()
+    }
+
     NotificationServer {
         keepOnReload: false
         bodySupported: true
         bodyMarkupSupported: true
         bodyHyperlinksSupported: true
         actionsSupported: true
+        inlineReplySupported: true
         imageSupported: true
         persistenceSupported: true
 

@@ -26,4 +26,7 @@ return {
     base = "rgb(24273a)",
     mantle = "rgb(1e2030)",
     crust = "rgb(181926)",
+    -- Lavender at 20 % on surface0, solid: a tinted chip for what can't be
+    -- translucent (the active tab of a window group, general.lua)
+    lavenderOnSurface0 = "rgb(505471)",
 }

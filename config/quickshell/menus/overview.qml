@@ -11,7 +11,7 @@ import Quickshell.Wayland
 // after a second press: the workspace goes when its last window does. Escape, a click
 // next to the workspaces or the same key again close it.
 //
-// Opened with SUPER + W (keybinds.lua), a three-finger swipe up on a touchpad
+// Opened with SUPER + W or SUPER + Tab (keybinds.lua), a three-finger swipe up on a touchpad
 // or a touch screen with hyprgrass (modes.lua), a click on the active
 // workspace in the bar (Workspaces.qml) or `toggle.sh overview`: all of them
 // send hl.dsp.event("quickshell-overview"), which toggles it; the swipes add
@@ -30,6 +30,9 @@ import Quickshell.Wayland
 // workspaces, wallpaper included, and start out so big that the active one
 // covers the screen exactly. Going to a workspace zooms into its tile. The
 // bar stays: the window leaves it out, so a tile is what a workspace shows.
+//
+// The process also has the screen-sharing picker (SharePicker.qml), for the
+// same reason: its pictures of the windows.
 ShellRoot {
     id: root
 
@@ -126,6 +129,8 @@ ShellRoot {
     // for a window's scene graph to start. That has to be a window yet to
     // come; for one in a window of a process that's been up, it never ends.
     ScreencopyView {}
+
+    SharePicker {}
 
     Timer {
         id: refresh
