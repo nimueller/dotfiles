@@ -8,8 +8,8 @@ import Quickshell.Wayland
 // The screen-sharing picker, in place of hyprland-share-picker: when an app
 // asks to share the screen, xdg-desktop-portal-hyprland runs share-picker
 // (pkgs/scripts/share-picker.py), which opens this over IPC with the
-// monitors and windows it may share. Each shows as a picture, taken once as
-// the picker opens. Click or arrow keys to choose, Enter or a double click
+// monitors and windows it may share, each kind in a section of its own.
+// Each shows as a picture, taken once as the picker opens. Click or arrow keys to choose, Enter or a double click
 // to share, Escape to cancel; the switch lets the app share the same again
 // later without asking (a restore token).
 //
@@ -25,7 +25,10 @@ Scope {
     property bool allowToken: false
     property int selected: 0
 
+    // The monitors first, then the windows: one list, so the arrow keys go
+    // through both sections
     readonly property var choices: request === null ? [] : screenChoices().concat(windowChoices())
+    readonly property int screenCount: request === null ? 0 : request.outputs.length
 
     function open(requestJson) {
         let parsed;
@@ -68,7 +71,7 @@ Scope {
                     source: Quickshell.screens.find(screen => screen.name === output.name) ?? null,
                     icon: "video-display",
                     title: output.name,
-                    detail: `${output.width} × ${output.height}`
+                    detail: I18n.tr("Whole screen · %1 × %2", output.width, output.height)
                 }));
     }
 
@@ -97,6 +100,67 @@ Scope {
             return;
         }
         selected = (selected + step + count) % count;
+    }
+
+    // A heading with the number of choices, then their tiles: choices[first]
+    // to choices[first + count - 1]
+    component ShareSection: ColumnLayout {
+        id: section
+
+        property string glyph: ""
+        property string title: ""
+        property int first: 0
+        property int count: 0
+
+        Layout.fillWidth: true
+        visible: count > 0
+        spacing: 8
+
+        RowLayout {
+            spacing: 8
+
+            Label {
+                text: section.glyph
+                font.pixelSize: 16
+                color: Theme.mauve
+            }
+            Label {
+                text: section.title
+                font.pixelSize: 14
+                font.bold: true
+            }
+            Label {
+                text: section.count
+                color: Theme.overlay1
+            }
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Repeater {
+                model: root.choices.slice(section.first, section.first + section.count)
+
+                delegate: ShareTile {
+                    required property var modelData
+                    required property int index
+
+                    readonly property int choice: section.first + index
+
+                    source: modelData.source
+                    icon: modelData.icon
+                    title: modelData.title
+                    detail: modelData.detail
+                    selected: root.selected === choice
+                    onClicked: root.selected = choice
+                    onDoubleClicked: {
+                        root.selected = choice;
+                        root.share();
+                    }
+                }
+            }
+        }
     }
 
     IpcHandler {
@@ -178,35 +242,28 @@ Scope {
                         Flickable {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            implicitHeight: tiles.implicitHeight
-                            contentHeight: tiles.implicitHeight
+                            implicitHeight: sections.implicitHeight
+                            contentHeight: sections.implicitHeight
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
 
-                            Flow {
-                                id: tiles
+                            ColumnLayout {
+                                id: sections
 
                                 width: parent.width
-                                spacing: 8
+                                spacing: 16
 
-                                Repeater {
-                                    model: root.choices
-
-                                    delegate: ShareTile {
-                                        required property var modelData
-                                        required property int index
-
-                                        source: modelData.source
-                                        icon: modelData.icon
-                                        title: modelData.title
-                                        detail: modelData.detail
-                                        selected: root.selected === index
-                                        onClicked: root.selected = index
-                                        onDoubleClicked: {
-                                            root.selected = index;
-                                            root.share();
-                                        }
-                                    }
+                                ShareSection {
+                                    glyph: Theme.glyph(0xf0379) // 󰍹
+                                    title: I18n.tr("Screens")
+                                    first: 0
+                                    count: root.screenCount
+                                }
+                                ShareSection {
+                                    glyph: Theme.glyph(0xf05af) // 󰖯
+                                    title: I18n.tr("App windows")
+                                    first: root.screenCount
+                                    count: root.choices.length - root.screenCount
                                 }
                             }
                         }
