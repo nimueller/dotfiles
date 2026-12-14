@@ -39,7 +39,10 @@ CLASS_START = "[HC>]"
 TITLE_START = "[HT>]"
 ADDRESS_START = "[HE>]"
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-OVERVIEW = CONFIG / "quickshell/menus/overview.qml"
+# qs finds an instance by the path it was started with, and toggle.sh
+# starts the overview by its real path (readlink -f), not through the
+# ~/.config link
+OVERVIEW = (CONFIG / "quickshell/menus/overview.qml").resolve()
 RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
 # The picker stays open for as long as someone may take to decide
 ANSWER_TIMEOUT = 600.0  # s
