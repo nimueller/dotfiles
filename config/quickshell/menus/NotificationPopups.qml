@@ -30,7 +30,10 @@ PanelWindow {
 
     WlrLayershell.namespace: "quickshell-notification-popups"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    // Only while a reply is typed into one of them that's still shown
+    readonly property bool replying: shown.includes(store.replyingKey)
+
+    WlrLayershell.keyboardFocus: replying ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     ColumnLayout {
         id: column
@@ -55,6 +58,10 @@ PanelWindow {
                 onClosed: root.store.closePopup(modelData)
                 onCloseAll: root.store.closeAllPopups()
                 onAction: identifier => root.store.invoke(modelData, identifier)
+                replying: root.store.replyingKey === modelData
+                onReplyStarted: root.store.replyingKey = modelData
+                onReplyCancelled: root.store.replyingKey = 0
+                onReplied: text => root.store.reply(modelData, text)
             }
         }
     }
