@@ -76,5 +76,16 @@ class ReadAnswer(unittest.TestCase):
             )
 
 
+class IsPending(unittest.TestCase):
+    def test_open_picker(self) -> None:
+        self.assertTrue(share_picker.is_pending(0, "true\n"))
+
+    def test_closed_picker(self) -> None:
+        self.assertFalse(share_picker.is_pending(0, "false\n"))
+
+    def test_overview_gone(self) -> None:
+        self.assertFalse(share_picker.is_pending(1, ""))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -177,6 +177,12 @@ Scope {
         function open(request: string): void {
             root.open(request);
         }
+
+        // share-picker asks while it waits: false once this process was
+        // restarted or the picker closed, so it stops waiting
+        function pending(answer: string): bool {
+            return root.request !== null && root.request.answer === answer;
+        }
     }
 
     FileView {

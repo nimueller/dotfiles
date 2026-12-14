@@ -16,7 +16,11 @@ The picker itself is the overview's process (SharePicker.qml in
 config/quickshell/menus/overview.qml), which has the GPU for the windows'
 pictures: this script opens it over IPC with the windows and monitors as
 JSON, and waits for the file it writes the answer to. When the overview doesn't answer, it
-hands over to Hyprland's own picker, hyprland-share-picker.
+hands over to Hyprland's own picker, hyprland-share-picker. While it
+waits, it asks the overview every second whether the picker is still open:
+if the overview was restarted or quit meanwhile, the request counts as
+cancelled. XDPH runs one picker at a time, so a wait for an answer that
+never comes would block every request after it.
 
 Built with writePython3Bin (pkgs/default.nix), so the file has no shebang.
 """
@@ -47,6 +51,7 @@ RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp")
 # The picker stays open for as long as someone may take to decide
 ANSWER_TIMEOUT = 600.0  # s
 ANSWER_POLL = 0.1  # s
+PENDING_CHECK = 1.0  # s
 
 
 @dataclass
@@ -140,14 +145,38 @@ def read_answer(path: Path) -> Answer | None:
     return Answer(choice=str(data.get("choice", "")), allow_token=bool(data.get("allowToken", False)))
 
 
+def is_pending(returncode: int, output: str) -> bool:
+    """Whether `qs ipc call sharepicker pending` says the picker still
+    waits for a choice; a failed call means the overview is gone"""
+    return returncode == 0 and output.strip() == "true"
+
+
+def overview_pending(answer_path: Path) -> bool:
+    result = subprocess.run(
+        ["qs", "ipc", "-p", str(OVERVIEW), "call", "sharepicker", "pending", str(answer_path)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return is_pending(result.returncode, result.stdout)
+
+
 def wait_for_answer(path: Path) -> Answer:
+    cancelled = Answer(choice="", allow_token=False)
     deadline = time.monotonic() + ANSWER_TIMEOUT
+    next_check = time.monotonic() + PENDING_CHECK
     while time.monotonic() < deadline:
         answer = read_answer(path)
         if answer is not None:
             return answer
+        if time.monotonic() >= next_check:
+            if not overview_pending(path):
+                # The answer may have been written right before the
+                # picker closed
+                return read_answer(path) or cancelled
+            next_check = time.monotonic() + PENDING_CHECK
         time.sleep(ANSWER_POLL)
-    return Answer(choice="", allow_token=False)
+    return cancelled
 
 
 def open_picker(answer_path: Path, allow_token: bool) -> bool:
