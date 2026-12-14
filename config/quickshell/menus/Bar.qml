@@ -293,6 +293,10 @@ PanelWindow {
             visible: Timers.next !== null
             accent: Theme.yellow
             text: {
+                // The binding runs while the chip is hidden, too
+                if (Timers.next === null) {
+                    return "";
+                }
                 const glyph = Theme.glyph(0xf051b); // 󰔛
                 const left = Timers.clock(Timers.secondsLeft(Timers.next));
                 const more = others > 0 ? ` +${others}` : "";
