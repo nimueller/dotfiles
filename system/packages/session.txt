@@ -13,6 +13,8 @@ xdg-desktop-portal-hyprland
 xdg-desktop-portal-gtk
 pipewire
 pipewire-pulse
+# The timers' alarm sound (quickshell/menus/Timers.qml)
+sound-theme-freedesktop
 wireplumber
 networkmanager
 upower
