@@ -66,8 +66,10 @@ Scope {
         answer(choice.id);
     }
 
+    // As the monitors stand on the desk: left to right, then top to bottom
     function screenChoices() {
-        return request.outputs.map(output => screenChoice(output));
+        const outputs = request.outputs.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+        return outputs.map(output => screenChoice(output));
     }
 
     // "DP-1 (BenQ EL2870U)", "Whole screen · 1920 × 1080 (3840 × 2160)":
