@@ -43,6 +43,7 @@ Scope {
             answer("");
         }
         Hyprland.refreshToplevels();
+        Hyprland.refreshMonitors();
         allowToken = parsed.allowToken;
         selected = 0;
         request = parsed;
@@ -66,13 +67,24 @@ Scope {
     }
 
     function screenChoices() {
-        return request.outputs.map(output => ({
-                    id: `screen:${output.name}`,
-                    source: Quickshell.screens.find(screen => screen.name === output.name) ?? null,
-                    icon: "video-display",
-                    title: output.name,
-                    detail: I18n.tr("Whole screen · %1 × %2", output.width, output.height)
-                }));
+        return request.outputs.map(output => screenChoice(output));
+    }
+
+    // "DP-1 (BenQ EL2870U)", "Whole screen · 1920 × 1080 (3840 × 2160)":
+    // XDPH passes the size in logical pixels; the monitor's own pixels, and
+    // its model, come from Hyprland
+    function screenChoice(output) {
+        const monitor = Hyprland.monitors.values.find(candidate => candidate.name === output.name)?.lastIpcObject ?? {};
+        const model = monitor.model ?? "";
+        const logical = `${output.width} × ${output.height}`;
+        const physical = monitor.width !== undefined ? `${monitor.width} × ${monitor.height}` : logical;
+        return {
+            id: `screen:${output.name}`,
+            source: Quickshell.screens.find(screen => screen.name === output.name) ?? null,
+            icon: "video-display",
+            title: model !== "" ? `${output.name} (${model})` : output.name,
+            detail: physical !== logical ? I18n.tr("Whole screen · %1 (%2)", logical, physical) : I18n.tr("Whole screen · %1", logical)
+        };
     }
 
     // The most recently used first, like the launcher's windows
