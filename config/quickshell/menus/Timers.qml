@@ -16,6 +16,16 @@ Singleton {
     readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state"
     readonly property string statePath: `${stateHome}/quickshell-timers.json`
     readonly property string sound: "/usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga"
+    // The notification's icon: Adwaita's alarm clock is symbolic, drawn in a
+    // dark grey that vanishes on the dark notification cards, and the daemon
+    // renders in software, which can't tint it. So a copy in the red of
+    // critical notifications goes to the cache at the start.
+    readonly property string iconSource: "/usr/share/icons/Adwaita/symbolic/status/alarm-symbolic.svg"
+    readonly property string iconSourceColor: "#2e3436"
+    readonly property string cacheHome: Quickshell.env("XDG_CACHE_HOME") || Quickshell.env("HOME") + "/.cache"
+    readonly property string iconPath: `${cacheHome}/quickshell-timer-alarm.svg`
+    // Until the copy is written, the theme's grey icon
+    property string icon: "alarm-symbolic"
     readonly property int secondsPerMinute: 60
     readonly property int secondsPerHour: 3600
     // Units in English and German, the longer spellings first, so "min"
@@ -158,7 +168,7 @@ Singleton {
             const endTime = Qt.formatTime(new Date(timer.end), "HH:mm");
             body = I18n.tr("The %1 timer ran out at %2, while the shell wasn't running.", duration, endTime);
         }
-        Quickshell.execDetached(["notify-send", "-a", I18n.tr("Timer"), "-u", "critical", "-i", "alarm-symbolic", title, body]);
+        Quickshell.execDetached(["notify-send", "-a", I18n.tr("Timer"), "-u", "critical", "-i", icon, title, body]);
         Quickshell.execDetached(["pw-play", sound]);
     }
 
@@ -179,6 +189,20 @@ Singleton {
             root.timers = saved;
             root.ringDue();
         }
+    }
+
+    FileView {
+        path: root.iconSource
+        printErrors: false
+        onLoaded: tintedIcon.setText(text().split(root.iconSourceColor).join(Theme.red.toString()))
+    }
+
+    FileView {
+        id: tintedIcon
+
+        path: root.iconPath
+        printErrors: false
+        onSaved: root.icon = root.iconPath
     }
 
     Timer {
