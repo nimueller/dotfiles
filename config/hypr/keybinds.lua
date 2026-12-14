@@ -79,6 +79,26 @@ end
 bind("Workspaces: Next or previous one", super("mouse_down"), hl.dsp.focus({ workspace = "e+1" }))
 bind("Workspaces: Next or previous one", super("mouse_up"), hl.dsp.focus({ workspace = "e-1" }))
 
+-- Screen magnifier: zooms in around the cursor, by a quarter per wheel step;
+-- a factor of 1 is off. Hyprland's own zoom, so it costs nothing while off
+-- and the cursor moves the magnified part along.
+local zoomStep = 1.25
+local zoomMax = 10
+local function zoomBy(factor)
+    return function()
+        local current = hl.get_config("cursor.zoom_factor")
+        local zoomed = math.min(zoomMax, math.max(1, current * factor))
+        hl.config({ cursor = { zoom_factor = zoomed } })
+    end
+end
+bind("Screen: Zoom in", super("CONTROL + mouse_up"), zoomBy(zoomStep))
+bind("Screen: Zoom out", super("CONTROL + mouse_down"), zoomBy(1 / zoomStep))
+bind("Screen: Zoom in", super("CONTROL + equal"), zoomBy(zoomStep))
+bind("Screen: Zoom out", super("CONTROL + minus"), zoomBy(1 / zoomStep))
+bind("Screen: Back to normal size", super("CONTROL + 0"), function()
+    hl.config({ cursor = { zoom_factor = 1 } })
+end)
+
 -- Special workspaces
 bind("Workspaces: Music", super("S"), hl.dsp.workspace.toggle_special("music"))
 bind("Workspaces: Chat", super("C"), hl.dsp.workspace.toggle_special("chat"))

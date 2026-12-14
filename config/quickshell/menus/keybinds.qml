@@ -52,6 +52,7 @@ Popup {
             apostrophe: "'",
             minus: "-",
             slash: "/",
+            equal: "=",
             Escape: "Esc",
             XF86AudioPlay: I18n.tr("Play"),
             XF86AudioPause: I18n.tr("Pause"),
