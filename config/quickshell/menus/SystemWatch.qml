@@ -12,11 +12,14 @@ import Quickshell.Io
 //    Names the busiest program.
 //  - Disks: little space left on / or on the one with the home folder (if
 //    that's another partition), two warnings and then a critical one each.
+//  - Services: a system or user unit has failed (systemctl --failed); each
+//    once, until it has run fine again. "Show" opens its log.
 // The limits come from Machine Settings (LocalSettings.qml). Each warns
 // once, then again only after it has been fine for a while, or after the
 // screen is unlocked (at login too): nothing shows while it's locked, and
 // what's still wrong then shows again, replacing its earlier notification.
-// "Show" opens btop, or gdu/ncdu (Files without them) on the disk.
+// "Show" opens btop, or gdu/ncdu (Files without them) on the disk, or the
+// failed units' journal.
 Scope {
     id: root
 
@@ -30,6 +33,8 @@ Scope {
     property bool cpuAlert: false
     property var diskLevels: ({}) // mount point → 0 fine, else the level (1..) warned about
     property var diskNotes: ({}) // mount point → Alert
+    // Failed units told about, as "system <unit>" or "user <unit>"
+    property var failedUnits: []
 
     // New limits count from scratch
     property string limitsText: ""
@@ -46,6 +51,7 @@ Scope {
         memoryAlert = false;
         cpuAlert = false;
         diskLevels = {};
+        failedUnits = [];
     }
 
     // Free bytes below which a disk this size is at a level (1..)
@@ -117,13 +123,27 @@ exec notify-send -p -r "$6" -a System -u "$1" -i "$2" -A "show=$7" -- "$3" "$4$t
 
         Alert {}
     }
+    Alert {
+        id: unitsNote
+    }
+
+    // A failed service: critical and red, like a timer that ran out
+    TintedIcon {
+        id: errorIcon
+
+        name: "status/dialog-error-symbolic"
+        color: Theme.red
+    }
 
     function check(text) {
         const v = {};
         const disks = [];
+        const units = [];
         for (const line of text.trim().split("\n")) {
             const f = line.trim().split(/\s+/);
-            if (f[0] === "disk") {
+            if (f[0] === "failed") {
+                units.push(`${f[1]} ${f[2]}`);
+            } else if (f[0] === "disk") {
                 disks.push({
                     free: Number(f[1]),
                     total: Number(f[2]),
@@ -182,6 +202,47 @@ exec notify-send -p -r "$6" -a System -u "$1" -i "$2" -A "show=$7" -- "$3" "$4$t
         for (const d of disks) {
             checkDisk(d.target, d.free, d.total);
         }
+        checkUnits(units);
+    }
+
+    // Tells about units that failed since the last check; one that runs
+    // fine again drops out, so it tells again when it fails again
+    function checkUnits(units) {
+        const fresh = units.filter(unit => !failedUnits.includes(unit));
+        failedUnits = units;
+        if (fresh.length === 0) {
+            return;
+        }
+        const names = fresh.map(unit => unit.split(" ")[1]);
+        let summary = I18n.tr("%1 services have failed", fresh.length);
+        if (fresh.length === 1) {
+            summary = I18n.tr("A service has failed");
+        }
+        const body = names.join(", ");
+        unitsNote.send("critical", errorIcon.icon, summary, body, "", journalCommand(fresh));
+    }
+
+    // kitty with the journal of these units since boot, the system's first
+    function journalCommand(units) {
+        const scopes = [
+            {
+                name: "system",
+                option: ""
+            },
+            {
+                name: "user",
+                option: " --user"
+            }
+        ];
+        const commands = [];
+        for (const scope of scopes) {
+            const ofScope = units.filter(unit => unit.startsWith(`${scope.name} `));
+            if (ofScope.length > 0) {
+                const unitOptions = ofScope.map(unit => `-u ${shellQuote(unit.split(" ")[1])}`).join(" ");
+                commands.push(`journalctl${scope.option} -b -e ${unitOptions}`);
+            }
+        }
+        return `kitty --class journal -e sh -c ${shellQuote(commands.join("; "))}`;
     }
 
     function checkDisk(target, free, total) {
@@ -224,8 +285,9 @@ exec notify-send -p -r "$6" -a System -u "$1" -i "$2" -A "show=$7" -- "$3" "$4$t
 
     // MemTotal/MemAvailable in kB, the pressures' avg10 (memory, full) and
     // avg60 (cpu, some) in %, the free and total bytes and mount point of /
-    // and of the home folder's partition (once if it's the same), and
-    // whether the lock screen is up
+    // and of the home folder's partition (once if it's the same), the failed
+    // system and user units ("failed system <unit>"), and whether the lock
+    // screen is up
     Process {
         id: probe
 
@@ -233,6 +295,8 @@ exec notify-send -p -r "$6" -a System -u "$1" -i "$2" -A "show=$7" -- "$3" "$4$t
 sed -n 's/^full avg10=\\([0-9.]*\\).*/memory \\1/p' /proc/pressure/memory 2>/dev/null
 sed -n 's/^some avg10=[0-9.]* avg60=\\([0-9.]*\\).*/cpu \\1/p' /proc/pressure/cpu 2>/dev/null
 df -B1 --output=source,avail,size,target / "$HOME" | tail -n +2 | awk '!seen[$1]++ {$1 = "disk"; print}'
+systemctl list-units --state=failed --plain --no-legend --no-pager | awk '{print "failed system", $1}'
+systemctl --user list-units --state=failed --plain --no-legend --no-pager | awk '{print "failed user", $1}'
 pgrep -xu "$(id -u)" hyprlock >/dev/null && echo locked`]
         stdout: StdioCollector {
             onStreamFinished: root.check(text)

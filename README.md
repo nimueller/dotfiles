@@ -98,6 +98,7 @@ curl -L https://raw.githubusercontent.com/nimueller/dotfiles/main/install.sh | b
 |---|---|
 | `SUPER + T` / `B` / `E` | kitty / Brave / Files |
 | `SUPER + D` | App launcher |
+| `SUPER + /` | All keyboard shortcuts |
 | `SUPER + V` | Clipboard history |
 | `SUPER + SHIFT + S` | Screenshot |
 | `SUPER + Escape` | Lock the screen |
