@@ -1,6 +1,8 @@
 # pyright: strict
 """The German translation (translations/de.json) against the texts the shell
-passes to I18n.tr() in QML and to tr() in the Python helpers."""
+passes to I18n.tr() in QML and to tr() in the Python helpers, and the
+keybindings' descriptions in config/hypr/keybinds.lua, which the overview
+of the shortcuts (keybinds.qml) translates."""
 
 import ast
 import datetime as dt
@@ -12,13 +14,16 @@ import unittest
 from collections.abc import Callable
 from unittest import mock
 
-from helpers import MENUS, i18n
+from helpers import MENUS, ROOT, i18n
 
 GERMAN: dict[str, str] = json.loads((MENUS / "translations/de.json").read_text())
 QML_CALL = re.compile(r"\bI18n\.tr\(")
 PYTHON_CALL = re.compile(r"(?<![\w.])tr\(")
 QML_STRING = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 PLACEHOLDER = re.compile(r"%\d")
+KEYBINDS = ROOT / "config/hypr/keybinds.lua"
+# A bind's description: "Category: what it does"
+KEYBIND_DESCRIPTION = re.compile(r'"([A-Z][A-Za-z ]*: [^"]+)"')
 
 
 def first_argument(source: str, start: int) -> str:
@@ -80,6 +85,7 @@ class Sources:
     def __init__(self) -> None:
         self.qml = {path.name: path.read_text() for path in sorted(MENUS.glob("*.qml"))}
         self.python = {path.name: path.read_text() for path in sorted(MENUS.glob("*.py"))}
+        self.keybind_descriptions = KEYBIND_DESCRIPTION.findall(KEYBINDS.read_text())
 
     def calls(self) -> list[tuple[str, str, list[str]]]:
         """(file, first argument, its literals) of every call that translates"""
@@ -98,6 +104,7 @@ class Sources:
             found.update(qml_strings(text))
         for text in self.python.values():
             found.update(python_strings(text))
+        found.update(self.keybind_descriptions)
         return found
 
 
@@ -110,6 +117,13 @@ class Translation(unittest.TestCase):
             f"{name}: {text!r}" for name, _argument, texts in SOURCES.calls() for text in texts if text not in GERMAN
         ]
         self.assertEqual(missing, [])
+
+    def test_every_keybind_description_is_translated(self) -> None:
+        missing = [text for text in SOURCES.keybind_descriptions if text not in GERMAN]
+        self.assertEqual(missing, [])
+
+    def test_keybind_descriptions_are_found(self) -> None:
+        self.assertIn("Shell: Keyboard shortcuts", SOURCES.keybind_descriptions)
 
     def test_no_template_literals(self) -> None:
         # A text built in place can't be looked up: %1, %2, … instead

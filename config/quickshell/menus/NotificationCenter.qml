@@ -173,6 +173,7 @@ Popup {
                 popup.close();
             }
             onDismissed: popup.store.remove(modelData)
+            onReplied: text => popup.store.reply(modelData, text)
         }
     }
 }

@@ -31,6 +31,17 @@ class Options(unittest.TestCase):
         self.assertEqual((opts.dir, opts.deny, opts.unlock_time), ("/run/faillock", 3, 600))
 
 
+class TriesLeft(unittest.TestCase):
+    opts = lockout.Options(deny=5, fail_interval=900, unlock_time=600)
+
+    def test_counts_the_failures_of_the_interval(self) -> None:
+        self.assertEqual(lockout.tries_left([], self.opts, 1000), 5)
+        self.assertEqual(lockout.tries_left([50, 990, 995], self.opts, 1000), 3)
+
+    def test_never_below_zero(self) -> None:
+        self.assertEqual(lockout.tries_left([991, 992, 993, 994, 995, 996], self.opts, 1000), 0)
+
+
 class Left(unittest.TestCase):
     opts = lockout.Options(deny=3, fail_interval=900, unlock_time=60)
 
