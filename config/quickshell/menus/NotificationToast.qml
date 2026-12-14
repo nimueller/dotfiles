@@ -6,7 +6,8 @@ import Quickshell.Widgets
 // outline, the urgency as a tinted icon chip, and a bar along the bottom
 // counting down until it hides (paused while hovered; critical ones stay).
 // Left click: its default action (or focus the app), right click or ✕:
-// close, middle click: close all.
+// close, middle click: close all. Apps that take a reply (inline reply)
+// get a Reply button; while it's typed, the countdown waits.
 Rectangle {
     id: root
 
@@ -15,6 +16,13 @@ Rectangle {
     signal closed
     signal closeAll
     signal action(string identifier)
+    signal replyStarted
+    signal replyCancelled
+    signal replied(string text)
+
+    // Set by the popups while this one is replied to
+    property bool replying: false
+    readonly property bool canReply: n?.hasInlineReply ?? false
 
     readonly property var n: entry.n
     readonly property bool critical: entry.urgency === 2
@@ -55,6 +63,11 @@ Rectangle {
         }
         outro.then = then;
         outro.start();
+    }
+
+    // The field takes the keys once the popups have the keyboard
+    onReplyingChanged: if (replying) {
+        Qt.callLater(replyField.focusField);
     }
 
     implicitHeight: content.implicitHeight + 32
@@ -270,7 +283,7 @@ Rectangle {
             Flow {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
-                visible: root.actions.length > 0
+                visible: root.actions.length > 0 || (root.canReply && !root.replying)
                 spacing: 6
 
                 Repeater {
@@ -284,6 +297,26 @@ Rectangle {
                         onClicked: root.leave(() => root.action(modelData.identifier))
                     }
                 }
+
+                IconButton {
+                    visible: root.canReply && !root.replying
+                    glyph: Theme.glyph(0xf045a) // 󰑚
+                    text: I18n.tr("Reply")
+                    accent: root.accent
+                    onClicked: root.replyStarted()
+                }
+            }
+
+            ReplyField {
+                id: replyField
+
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                visible: root.replying
+                placeholder: root.n?.inlineReplyPlaceholder ?? ""
+                accent: root.accent
+                onSent: text => root.leave(() => root.replied(text))
+                onCancelled: root.replyCancelled()
             }
         }
     }
@@ -319,7 +352,7 @@ Rectangle {
         to: 0
         duration: root.timeout * 1000
         running: root.timeout > 0
-        paused: running && root.hovered
+        paused: running && (root.hovered || root.replying)
         onFinished: root.leave(() => root.closed())
     }
 }

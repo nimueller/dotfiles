@@ -61,16 +61,30 @@ hl.config({
             border_active = colors.lavender,
             border_inactive = colors.overlay0,
         },
+        -- The tabs in the look of the shell's bar: like its workspaces
+        -- (quickshell/menus/Workspaces.qml) on surface0 in its bold coding
+        -- font with dimmed text, but the active tab only tinted with the
+        -- accent like a chip (BarChip.qml), its text in the accent: filled,
+        -- it was too loud across half the screen. Hyprland draws no
+        -- background of its own behind the tabs and can't tint, so they
+        -- fill the strip without gaps (the wallpaper would show) and the
+        -- tint is mixed in advance (colors.lua).
         groupbar = {
-            font_family = "NotoSans Nerd Font",
-            font_size = 11,
-            height = 18,
+            font_family = "CaskaydiaCove Nerd Font",
+            font_size = 12,
+            font_weight_active = "bold",
+            height = 26,
             gradients = true,
             indicator_height = 0,
-            text_color = colors.base,
-            text_color_inactive = colors.text,
+            rounding = 0,
+            gradient_rounding = 0,
+            gaps_in = 0,
+            gaps_out = 0,
+            keep_upper_gap = false,
+            text_color = colors.lavender,
+            text_color_inactive = colors.overlay2,
             col = {
-                active = colors.lavender,
+                active = colors.lavenderOnSurface0,
                 inactive = colors.surface0,
             },
         },
@@ -98,6 +112,11 @@ hl.animation({
 hl.animation({ leaf = "border", enabled = true, speed = 10, bezier = "default" })
 hl.animation({ leaf = "borderangle", enabled = true, speed = 8, bezier = "default" })
 hl.animation({ leaf = "fade", enabled = true, speed = 7, bezier = "default" })
+-- No fade between the tabs of a window group: switching hides the old tab at
+-- once and fades the new one in (Hyprland's Group.cpp, the window's layout
+-- alpha), so the wallpaper flashed through. fadeSwitch otherwise fades
+-- between active_opacity and inactive_opacity, which are both 1 here.
+hl.animation({ leaf = "fadeSwitch", enabled = false })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 6, bezier = "default" })
 
 hl.env("XCURSOR_SIZE", "24")

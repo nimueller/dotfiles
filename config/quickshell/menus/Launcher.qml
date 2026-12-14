@@ -20,7 +20,9 @@ import Quickshell.Widgets
 // Enter pastes the emoji into the window you came from. The emoji list
 // comes from Nix (pkgs/emoji.py), in ~/.local/share/quickshell-launcher.
 // "/" searches files and folders in the home folder by name; Enter opens
-// them. The SSH hosts from ~/.ssh/config (and what it includes) come up for
+// them. "timer 10m Pizza" (also 1h30m, 90s, plain minutes) starts a
+// countdown timer (Timers.qml); "timer" lists the running ones, Enter
+// cancels one. The SSH hosts from ~/.ssh/config (and what it includes) come up for
 // "ssh <host>" or their name; Enter connects with kitty's `kitten ssh`.
 // Conversions, files and the hosts come from launcher.py, which runs while
 // the launcher is shown.
@@ -65,6 +67,16 @@ PanelWindow {
 
         function toggle(): void {
             root.toggle();
+        }
+    }
+
+    // The bar's countdown was clicked
+    Connections {
+        target: Timers
+
+        function onListRequested() {
+            root.show();
+            search.text = root.timerKeyword;
         }
     }
 
@@ -147,7 +159,12 @@ PanelWindow {
     }
     readonly property bool emojiMode: query.startsWith(":")
     readonly property bool fileMode: query.startsWith("/")
+    readonly property string timerKeyword: "timer "
+    readonly property bool timerMode: /^\s*timer(\s|$)/i.test(query)
     readonly property var results: {
+        if (timerMode) {
+            return timerResults();
+        }
         if (emojiMode) {
             return emojiResults(query.slice(1).trim().toLowerCase());
         }
@@ -186,6 +203,30 @@ PanelWindow {
         if (q) {
             list.push({
                 run: query.trim()
+            });
+        }
+        return list;
+    }
+
+    // "timer 10m Pizza": the timer to start (or a hint how to write one),
+    // then the running ones
+    function timerResults() {
+        const afterKeyword = query.replace(/^\s*timer/i, "");
+        const parsed = Timers.parse(afterKeyword);
+        const list = [];
+        if (parsed === null) {
+            list.push({
+                timerHint: true
+            });
+        } else {
+            list.push({
+                startTimer: parsed.seconds,
+                label: parsed.label
+            });
+        }
+        for (const timer of Timers.timers) {
+            list.push({
+                timer: timer
             });
         }
         return list;
@@ -285,7 +326,34 @@ PanelWindow {
         if (item?.file !== undefined) {
             return I18n.tr("open");
         }
+        if (item?.startTimer !== undefined) {
+            return I18n.tr("start timer");
+        }
+        if (item?.timer !== undefined) {
+            return I18n.tr("cancel timer");
+        }
+        if (item?.timerHint !== undefined) {
+            return I18n.tr("type a duration");
+        }
         return I18n.tr("launch");
+    }
+
+    // "Timer: 10 min · Pizza"
+    function newTimerTitle(item) {
+        const duration = Timers.describe(item.startTimer);
+        if (item.label === "") {
+            return I18n.tr("Timer: %1", duration);
+        }
+        return I18n.tr("Timer: %1 · %2", duration, item.label);
+    }
+
+    // "Pizza (10 min)"
+    function runningTimerTitle(timer) {
+        const duration = Timers.describe(timer.seconds);
+        if (timer.label === "") {
+            return I18n.tr("Timer (%1)", duration);
+        }
+        return `${timer.label} (${duration})`;
     }
 
     function windowPlace(item) {
@@ -503,6 +571,18 @@ PanelWindow {
             hide();
             return;
         }
+        if (item.startTimer !== undefined) {
+            Timers.start(item.startTimer, item.label);
+            hide();
+            return;
+        }
+        if (item.timer !== undefined) {
+            Timers.cancel(item.timer.id);
+            return;
+        }
+        if (item.timerHint !== undefined) {
+            return;
+        }
         if (item.emoji !== undefined) {
             hide();
             const paste = Quickshell.shellPath("paste.sh");
@@ -665,13 +745,17 @@ PanelWindow {
 
                 Label {
                     readonly property int count: {
-                        const others = ["run", "result", "window", "ssh"];
+                        const others = ["run", "result", "window", "ssh", "startTimer", "timer", "timerHint"];
                         const isApp = r => others.every(key => r[key] === undefined);
                         return root.results.filter(isApp).length;
                     }
                     readonly property int windows: root.results.filter(r => r.window !== undefined).length
 
                     text: {
+                        if (root.timerMode) {
+                            const running = Timers.timers.length;
+                            return I18n.tr(running === 1 ? "%1 timer" : "%1 timers", running);
+                        }
                         if (root.emojiMode) {
                             return I18n.tr("%1 emoji", count);
                         }
@@ -729,7 +813,11 @@ PanelWindow {
                     readonly property bool isWindow: modelData.window !== undefined
                     readonly property bool isSsh: modelData.ssh !== undefined
                     readonly property bool isFile: modelData.file !== undefined
-                    readonly property bool isApp: !isCommand && !isResult && !isEmoji && !isWindow && !isSsh && !isFile
+                    readonly property bool isNewTimer: modelData.startTimer !== undefined
+                    readonly property bool isTimer: modelData.timer !== undefined
+                    readonly property bool isTimerHint: modelData.timerHint !== undefined
+                    readonly property bool isAnyTimer: isNewTimer || isTimer || isTimerHint
+                    readonly property bool isApp: !isCommand && !isResult && !isEmoji && !isWindow && !isSsh && !isFile && !isAnyTimer
                     readonly property string icon: isApp || isWindow ? Quickshell.iconPath(modelData.icon, true) : ""
                     readonly property bool current: ListView.isCurrentItem
                     readonly property color accent: {
@@ -744,6 +832,9 @@ PanelWindow {
                         }
                         if (isFile) {
                             return Theme.blue;
+                        }
+                        if (isAnyTimer) {
+                            return Theme.yellow;
                         }
                         return Theme.lavender;
                     }
@@ -795,8 +886,11 @@ PanelWindow {
                                         if (row.isFile) {
                                             return Theme.glyph(row.modelData.folder ? 0xf024b : 0xf0214);
                                         }
+                                        if (row.isAnyTimer) {
+                                            return Theme.glyph(0xf051b);
+                                        }
                                         return row.modelData.name[0].toUpperCase();
-                                    } // 󰆍 󰃬 󰒋 󰈔 󰉋
+                                    } // 󰆍 󰃬 󰒋 󰈔 󰉋 󰔛
                                     font.pixelSize: row.isApp || row.isWindow ? 14 : 16
                                     font.bold: true
                                     color: row.accent
@@ -819,6 +913,15 @@ PanelWindow {
                                     }
                                     if (row.isSsh) {
                                         return `ssh ${row.modelData.ssh}`;
+                                    }
+                                    if (row.isNewTimer) {
+                                        return root.newTimerTitle(row.modelData);
+                                    }
+                                    if (row.isTimer) {
+                                        return root.runningTimerTitle(row.modelData.timer);
+                                    }
+                                    if (row.isTimerHint) {
+                                        return "timer 10m Pizza";
                                     }
                                     return row.modelData.name;
                                 }
@@ -851,6 +954,15 @@ PanelWindow {
                                     }
                                     if (row.isWindow) {
                                         return root.windowPlace(row.modelData);
+                                    }
+                                    if (row.isNewTimer) {
+                                        return I18n.tr("Start a timer");
+                                    }
+                                    if (row.isTimer) {
+                                        return I18n.tr("%1 left · Enter cancels it", Timers.clock(Timers.secondsLeft(row.modelData.timer)));
+                                    }
+                                    if (row.isTimerHint) {
+                                        return I18n.tr("A duration (1h30m, 10m, 90s, or minutes), then a name if you like");
                                     }
                                     return row.modelData.comment || row.modelData.genericName;
                                 }

@@ -5,6 +5,10 @@ wrong ones (config/hypr/hyprlock.conf shows it below the password):
   lock-lockout     "󰌾   Too many tries, wait 42 s" and the way out over a
                    TTY on a second line, as Pango markup; nothing when
                    not locked
+  lock-lockout tries
+                   the system's count instead (sudo, polkit, TTY), for the
+                   password dialog (config/quickshell/menus/Polkit.qml), as
+                   JSON: {"triesLeft": 2, "lockedFor": 0}, lockedFor in s
 
 pam_faillock only tells the time left in whole minutes, and only right after
 a try. Its tally file belongs to the user, so the time can be worked out
@@ -16,6 +20,7 @@ Built with writePython3Bin (pkgs/default.nix), so the file has no shebang.
 """
 
 import getpass
+import json
 import struct
 import sys
 import time
@@ -86,6 +91,13 @@ def left(times: list[int], opts: Options, now: float) -> int:
     return max(0, int(latest + opts.unlock_time - now + 0.999))
 
 
+def tries_left(times: list[int], opts: Options, now: float) -> int:
+    """Wrong passwords left before the account locks: pam_faillock counts
+    the failures of the last fail_interval"""
+    recent = sum(1 for when in times if now - when < opts.fail_interval)
+    return max(0, opts.deny - recent)
+
+
 def text(seconds: int) -> str:
     if seconds <= 0:
         return ""
@@ -102,16 +114,31 @@ def read(path: Path) -> str:
         return ""
 
 
+def read_failures(opts: Options) -> list[int]:
+    try:
+        data = (Path(opts.dir) / getpass.getuser()).read_bytes()
+    except OSError:
+        return []  # no tally: no failures since the boot
+    return failures(data)
+
+
+def system_tries() -> str:
+    """The system's count, faillock.conf alone, as JSON"""
+    opts = options(settings(read(CONF)), {})
+    times = read_failures(opts)
+    now = time.time()
+    return json.dumps({"triesLeft": tries_left(times, opts, now), "lockedFor": left(times, opts, now)})
+
+
 def main(args: list[str]) -> int:
+    if args == ["tries"]:
+        print(system_tries())
+        return 0
     if args:
         print(__doc__, file=sys.stderr)
         return 2
     opts = options(settings(read(CONF)), preauth(read(PAM)) or {})
-    try:
-        data = (Path(opts.dir) / getpass.getuser()).read_bytes()
-    except OSError:
-        return 0  # no tally: no failures since the boot
-    print(text(left(failures(data), opts, time.time())))
+    print(text(left(read_failures(opts), opts, time.time())))
     return 0
 
 
