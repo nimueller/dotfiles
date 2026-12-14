@@ -14,8 +14,9 @@ import Quickshell.Services.UPower
 //
 // Each entry of `devices` is { key, name, ownName, kind, percent,
 // reportedPercent, isCharging, isFull, isChargeKnown, isDraining, updated }:
-// `percent` is the charge really left where device-battery-log.py has a
-// curve for the device, `reportedPercent` what the device itself says;
+// `percent` is the charge really there where device-battery-log.py has a
+// curve for the device and its state, `reportedPercent` what the device
+// itself says;
 // `key` names the device the same in
 // every language, for the name given to it in Machine Settings
 // (LocalSettings.deviceNames), else `name` is its `ownName`; `kind` picks
@@ -74,8 +75,8 @@ Singleton {
     // How long each draining device lasts, by key, as device-battery-log.py
     // prints them: { left, pace, measured }
     property var estimates: ({})
-    // The charge really left of the devices with a curve, by key, as
-    // device-battery-log.py prints them: { reported, left }
+    // The charge really there of the devices with a curve, by key, as
+    // device-battery-log.py prints them: { reported, state, left }
     property var charges: ({})
 
     readonly property var devices: {
@@ -133,18 +134,20 @@ Singleton {
     function fromUPower(device) {
         const state = device.state;
         const isCharging = state === UPowerDeviceState.Charging || state === UPowerDeviceState.FullyCharged;
+        const isDraining = state === UPowerDeviceState.Discharging;
         const key = upowerKey(device);
+        const charge = chargeThere(key, percent(device), stateName(isCharging, isDraining));
         return {
             key: key,
             name: givenName(key, key),
             ownName: key,
             kind: upowerKind(device.type),
-            percent: chargeLeft(key, percent(device)),
+            percent: charge ?? percent(device),
             reportedPercent: percent(device),
             isCharging: isCharging,
             isFull: state === UPowerDeviceState.FullyCharged,
             isChargeKnown: true,
-            isDraining: state === UPowerDeviceState.Discharging,
+            isDraining: isDraining,
             updated: 0
         };
     }
@@ -154,20 +157,23 @@ Singleton {
         const ownName = corsairName(device);
         const isFull = device.state === "full";
         const isFilling = device.state === "charging";
+        const isDraining = device.state === "discharging";
+        const charge = chargeThere(key, device.percent, stateName(isFilling || isFull, isDraining));
         // Its charge follows the voltage, which the charging current raises:
-        // it jumps by tens of percent as soon as the cable is in
-        const isMisleading = isFilling && device.kind === "mouse";
+        // it jumps by tens of percent as soon as the cable is in. A curve
+        // for charging turns it into a charge again.
+        const isMisleading = isFilling && device.kind === "mouse" && charge === null;
         return {
             key: key,
             name: givenName(key, ownName),
             ownName: ownName,
             kind: device.kind,
-            percent: chargeLeft(key, device.percent),
+            percent: charge ?? device.percent,
             reportedPercent: device.percent,
             isCharging: isFilling || isFull,
             isFull: isFull,
             isChargeKnown: !isMisleading,
-            isDraining: device.state === "discharging",
+            isDraining: isDraining,
             updated: device.seen
         };
     }
@@ -175,12 +181,13 @@ Singleton {
     // Named as UPower names it, so its name stays the same once unplugged
     function fromCharging(device) {
         const key = chargingKey(device);
+        const charge = chargeThere(key, device.percent, "charging");
         return {
             key: key,
             name: givenName(key, key),
             ownName: key,
             kind: device.kind,
-            percent: chargeLeft(key, device.percent),
+            percent: charge ?? device.percent,
             reportedPercent: device.percent,
             isCharging: true,
             isFull: false,
@@ -190,15 +197,29 @@ Singleton {
         };
     }
 
-    // The charge really left at the reported percent, where it's known for
-    // that percent; until then, as after each change for a few seconds,
-    // the reported one, which is never lower
-    function chargeLeft(key, reported) {
+    // The charge really there at the reported percent and state, null
+    // where it isn't known for them: without a curve, and for a few
+    // seconds after each change, until device-battery-log.py has run
+    function chargeThere(key, reported, state) {
         const charge = charges[key];
-        if (charge && charge.reported === reported) {
-            return charge.left;
+        if (!charge) {
+            return null;
         }
-        return reported;
+        if (charge.reported !== reported || charge.state !== state) {
+            return null;
+        }
+        return charge.left;
+    }
+
+    // As logState() names it, before the entry exists
+    function stateName(isCharging, isDraining) {
+        if (isCharging) {
+            return "charging";
+        }
+        if (isDraining) {
+            return "draining";
+        }
+        return "unknown";
     }
 
     // The model, else the kind of device, as upowerKey() has it
@@ -269,13 +290,7 @@ Singleton {
 
     // For device-battery-log.py: "charging", "draining" or "unknown"
     function logState(device) {
-        if (device.isCharging) {
-            return "charging";
-        }
-        if (device.isDraining) {
-            return "draining";
-        }
-        return "unknown";
+        return stateName(device.isCharging, device.isDraining);
     }
 
     // Days and hours, or hours and minutes under a day
