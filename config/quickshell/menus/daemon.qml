@@ -27,6 +27,7 @@ import Quickshell.Io
 //   toggle.sh audio|battery|...        open/close a menu (Menus.names)
 //   SUPER+D / toggle.sh launcher       show/hide the launcher
 //   SUPER+V / toggle.sh clipboard      show/hide the clipboard history
+//   ALT+Tab                            the window switcher (WindowSwitcher.qml)
 //   toggle.sh notifications            open/close the notification center
 //   ipc.sh notifications dnd|clear     do not disturb / clear all from scripts
 //   hl.dsp.event("quickshell-osd volume +5")    keybinds.lua: volume +/-N,
@@ -71,6 +72,9 @@ ShellRoot {
     }
 
     Launcher {}
+
+    // ALT + Tab
+    WindowSwitcher {}
 
     Clipboard {}
 

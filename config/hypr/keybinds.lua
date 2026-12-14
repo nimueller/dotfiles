@@ -94,12 +94,20 @@ bind("Windows: Maximize", super("M"), maximized)
 bind("Windows: Fullscreen", super("SHIFT + M"), fullscreen)
 bind("Windows: Fullscreen", "F11", fullscreen)
 
+-- Window switcher of the shell (quickshell/menus/WindowSwitcher.qml): the
+-- windows of all workspaces, the most recently used first; it goes to the
+-- chosen one when ALT is let go (a release bind that lets the key through)
+local switcherDescription = "Windows: Switch between them, the last used first"
+bind(switcherDescription, "ALT + Tab", hl.dsp.event("quickshell-switcher next"))
+bind(switcherDescription, "ALT + SHIFT + Tab", hl.dsp.event("quickshell-switcher previous"))
+local releasedThrough = { release = true, transparent = true, non_consuming = true }
+hl.bind("ALT + ALT_L", hl.dsp.event("quickshell-switcher commit"), releasedThrough)
+
 -- Window groups: tabs in one tile (group settings in general.lua). New
--- windows join the focused group; SUPER + H/L switch tabs.
+-- windows join the focused group; SUPER + H/L switch tabs (focus moves
+-- through a group's tabs first, movefocus_cycles_groupfirst).
 bind("Window groups: Make or undo a group", super("G"), hl.dsp.group.toggle())
 bind("Window groups: Take the window out", super("SHIFT + G"), hl.dsp.window.move({ out_of_group = true }))
-bind("Window groups: Next tab", super("Tab"), hl.dsp.group.next())
-bind("Window groups: Previous tab", super("SHIFT + Tab"), hl.dsp.group.prev())
 
 -- Move/resize windows with keyboard and mouse
 local focusDescription = "Windows: Focus the one left, right, below or above"
@@ -152,7 +160,10 @@ end
 -- Clipboard history (quickshell/menus/Clipboard.qml)
 bind("Shell: Clipboard history", super("V"), hl.dsp.event("quickshell-clipboard"))
 -- Workspaces with their windows (quickshell/menus/overview.qml)
-bind("Shell: Workspace overview", super("W"), hl.dsp.event("quickshell-overview"))
+-- SUPER + Tab too, like the task view on Windows
+local overview = hl.dsp.event("quickshell-overview")
+bind("Shell: Workspace overview", super("W"), overview)
+bind("Shell: Workspace overview", super("Tab"), overview)
 
 -- Program shortcuts
 bind("Apps: Terminal", super("T"), exec("kitty"))

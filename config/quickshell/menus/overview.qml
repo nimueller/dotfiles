@@ -11,7 +11,7 @@ import Quickshell.Wayland
 // after a second press: the workspace goes when its last window does. Escape, a click
 // next to the workspaces or the same key again close it.
 //
-// Opened with SUPER + W (keybinds.lua), a three-finger swipe up on a touchpad
+// Opened with SUPER + W or SUPER + Tab (keybinds.lua), a three-finger swipe up on a touchpad
 // or a touch screen with hyprgrass (modes.lua), a click on the active
 // workspace in the bar (Workspaces.qml) or `toggle.sh overview`: all of them
 // send hl.dsp.event("quickshell-overview"), which toggles it; the swipes add
