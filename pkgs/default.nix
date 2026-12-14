@@ -72,6 +72,9 @@ in
   # After an update: reboot now, later or not at all (Updates.qml, the
   # `upgrade` alias); pacman comes from the system
   reboot-check = pythonScript "reboot-check";
+  # The screen-sharing picker of xdg-desktop-portal-hyprland
+  # (config/hypr/xdph.conf), shown by the overview's process
+  share-picker = pythonScript "share-picker";
 
   # TeX Live and Neovim (init-tex, edit-tex) come from the dev module rather
   # than being pulled in here. systemd-inhibit and hyprctl come from the
