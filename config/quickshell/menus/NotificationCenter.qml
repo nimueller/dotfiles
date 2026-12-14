@@ -136,14 +136,19 @@ Popup {
         visible: popup.store.history.length === 0
         spacing: 6
 
+        // Full width with the text centred: with Layout.alignment alone the
+        // two sat at the card's left edge (Qt 6.12), centred only on each
+        // other
         Label {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
             text: Theme.glyph(0xf009c) // 󰂜
             font.pixelSize: 32
             color: Theme.surface2
         }
         Label {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
             text: I18n.tr("You're all caught up")
             color: Theme.overlay1
         }
