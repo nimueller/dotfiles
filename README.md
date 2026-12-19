@@ -117,5 +117,4 @@ curl -L https://raw.githubusercontent.com/nimueller/dotfiles/main/install.sh | b
 
 Ideas:
 
-- [ ] Launcher: KeePassXC entries through the Secret Service
 - [ ] KeePassXC's settings from Home Manager, without the database paths
