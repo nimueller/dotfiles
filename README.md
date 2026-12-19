@@ -114,7 +114,3 @@ curl -L https://raw.githubusercontent.com/nimueller/dotfiles/main/install.sh | b
 - [ ] Laptop and touch mode on real hardware (lid switch, squeekboard in Brave, Wi-Fi)
 - [ ] Remove `charging-batteries.py` (and its part in `Batteries.qml`) once UPower is newer than 1.91.5; a notification
   says when
-
-Ideas:
-
-- [ ] KeePassXC's settings from Home Manager, without the database paths
