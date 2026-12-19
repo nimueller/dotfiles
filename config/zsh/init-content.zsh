@@ -72,9 +72,17 @@ bindkey '^_' undo
 bindkey '^X^_' redo
 
 # List a directory when changing into it, unless its entries would fill the
-# screen: then only their number
+# screen: then only their number. Only for a person at the prompt: scripts and
+# tools that start zsh with this config cd without wanting a listing.
 CHPWD_LIST_LIMIT=60
 chpwd() {
+    if [[ ! -o interactive ]]; then
+        return 0
+    fi
+    # The (N) qualifier needs zsh's own glob options; a caller may have
+    # changed them (e.g. no_bare_glob_qual), which made every cd fail with
+    # "no matches found: *(N)"
+    emulate -L zsh
     local -a entries
     entries=(*(N))
     if ((${#entries} > CHPWD_LIST_LIMIT)); then
