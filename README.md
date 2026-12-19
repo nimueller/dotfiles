@@ -118,6 +118,4 @@ curl -L https://raw.githubusercontent.com/nimueller/dotfiles/main/install.sh | b
 Ideas:
 
 - [ ] Launcher: KeePassXC entries through the Secret Service
-- [ ] Backups of the data the dotfiles don't cover (SSH keys, password database, documents, projects), e.g. restic
-  with a systemd timer and the last backup in the system menu
 - [ ] KeePassXC's settings from Home Manager, without the database paths
