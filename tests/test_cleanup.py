@@ -1,5 +1,8 @@
 # pyright: strict
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from helpers import load
@@ -52,6 +55,46 @@ class Packages(unittest.TestCase):
 
     def test_removal_without_a_size(self) -> None:
         self.assertEqual(cleanup.parse_removal("meson\n"), {"meson": 0})
+
+
+class AurBuilds(unittest.TestCase):
+    def test_desc_gives_name_and_base(self) -> None:
+        desc = "%NAME%\nelectron40-bin\n\n%VERSION%\n40.1-1\n\n%BASE%\nelectron40\n\n%DESC%\nThe framework\n"
+        self.assertEqual(cleanup.parse_package_desc(desc), {"electron40-bin", "electron40"})
+
+    def test_desc_without_base(self) -> None:
+        self.assertEqual(cleanup.parse_package_desc("%NAME%\nyay\n\n%VERSION%\n13.1-1\n"), {"yay"})
+
+    def test_builds_of_installed_packages_stay(self) -> None:
+        folders = [Path("/cache/yay/sunshine"), Path("/cache/yay/goland"), Path("/cache/yay/electron40")]
+        gone, kept = cleanup.split_builds(folders, {"sunshine", "electron40", "electron40-bin"})
+        self.assertEqual(gone, [Path("/cache/yay/goland")])
+        self.assertEqual(kept, [Path("/cache/yay/sunshine"), Path("/cache/yay/electron40")])
+
+
+class UnreadableFolders(unittest.TestCase):
+    def test_a_locked_pkg_folder_can_be_removed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            build = Path(temp) / "spicetify-cli"
+            locked = build / "pkg"
+            (locked / "usr").mkdir(parents=True)
+            (locked / "usr/binary").write_text("x")
+            locked.chmod(0o111)
+            cleanup.allow_removal(build)
+            shutil.rmtree(build)
+            self.assertFalse(build.exists())
+
+
+class CrashReports(unittest.TestCase):
+    def test_only_report_folders_go(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            crashes = Path(temp)
+            (crashes / "qh3zb1tat").mkdir()
+            (crashes / "qh3zb1tat/executable.txt").write_text("x")
+            (crashes / "stray.txt").write_text("x")
+            with mock.patch.object(cleanup, "CRASH_REPORTS", crashes):
+                cleanup.clean_crash_reports()
+            self.assertEqual(sorted(path.name for path in crashes.iterdir()), ["stray.txt"])
 
 
 class ConfirmedRemoval(unittest.TestCase):

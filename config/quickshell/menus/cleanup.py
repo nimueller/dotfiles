@@ -26,10 +26,14 @@ that owns it. A cache of a running program stays. These limits matter:
   versions of what ships kernel modules: an older kernel package can be the
   way back into a machine whose new kernel doesn't boot.
 - nix: the current generations stay, older ones can't be rolled back to.
+- AUR builds: what yay -Sc --aur removes. The folders of packages that are
+  gone, and in those of installed ones what git doesn't track (old sources
+  and built packages); the AUR checkout stays for yay's diffs.
 """
 
 import functools
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -47,6 +51,10 @@ FLATPAK_REMOVED = HOME / ".local/share/flatpak/.removed"
 FLATPAK_APPS = HOME / ".var/app"
 GRADLE = [HOME / ".gradle" / name for name in ("caches", "jdks", "wrapper")]
 NIX_PROFILES = HOME / ".local/state/nix/profiles"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or HOME / ".cache")
+AUR_BUILDS = CACHE / "yay"
+CRASH_REPORTS = CACHE / "quickshell/crashes"
+INSTALLED_PACKAGES = Path("/var/lib/pacman/local")
 # setup.sh's lists of the wanted packages; menus/ is linked from the repository
 PACKAGE_LISTS = Path(__file__).resolve().parents[3] / "system/packages"
 JOURNAL_KEEP = 100 * 1024**2
@@ -82,6 +90,12 @@ def remove_contents(folder: Path) -> None:
             shutil.rmtree(entry, ignore_errors=True)
         else:
             entry.unlink(missing_ok=True)
+
+
+def allow_removal(folder: Path) -> None:
+    """makepkg leaves pkg/ folders as d--x--x--x: they can't be listed, so
+    neither du nor a removal gets into them until they're readable again"""
+    run("chmod", "-R", "u+rwX", "--", str(folder))
 
 
 def privileged(*command: str) -> str:
@@ -181,6 +195,98 @@ def scan_gradle() -> tuple[int, str, str]:
 def clean_gradle() -> str:
     for folder in GRADLE:
         shutil.rmtree(folder, ignore_errors=True)
+    return ""
+
+
+# Quickshell crash reports ----------------------------------------------------
+
+
+def crash_reports() -> list[Path]:
+    return sorted(path for path in CRASH_REPORTS.glob("*") if path.is_dir())
+
+
+def scan_crash_reports() -> tuple[int, str, str]:
+    reports = crash_reports()
+    return disk_usage(reports), tr("%1 reports of past crashes, each with a copy of the program", len(reports)), ""
+
+
+def clean_crash_reports() -> str:
+    for report in crash_reports():
+        shutil.rmtree(report, ignore_errors=True)
+    return ""
+
+
+# AUR builds ------------------------------------------------------------------
+
+
+def parse_package_desc(text: str) -> set[str]:
+    """The name and the base (the AUR package it was built from) in a
+    package's entry in pacman's database (local/<name>-<version>/desc)"""
+    names: set[str] = set()
+    field = ""
+    for line in text.splitlines():
+        if line.startswith("%") and line.endswith("%"):
+            field = line
+        elif line and field in ("%NAME%", "%BASE%"):
+            names.add(line)
+    return names
+
+
+def installed_bases() -> set[str]:
+    """Names and bases of everything installed: yay names a build folder
+    after the base, which can differ from the package's name"""
+    names: set[str] = set()
+    for desc in INSTALLED_PACKAGES.glob("*/desc"):
+        names |= parse_package_desc(desc.read_text(errors="replace"))
+    return names
+
+
+def split_builds(folders: Iterable[Path], installed: set[str]) -> tuple[list[Path], list[Path]]:
+    """Build folders of packages that are gone, and of installed ones"""
+    gone: list[Path] = []
+    kept: list[Path] = []
+    for folder in folders:
+        if folder.name in installed:
+            kept.append(folder)
+        else:
+            gone.append(folder)
+    return gone, kept
+
+
+def aur_builds() -> tuple[list[Path], list[Path]]:
+    folders = sorted(path for path in AUR_BUILDS.glob("*") if path.is_dir())
+    return split_builds(folders, installed_bases())
+
+
+def untracked(folder: Path) -> list[Path]:
+    """What git clean would remove from an AUR checkout"""
+    output = run("git", "-C", str(folder), "clean", "-ndx").stdout
+    prefix = "Would remove "
+    return [folder / line[len(prefix) :] for line in lines(output) if line.startswith(prefix)]
+
+
+def building() -> bool:
+    return any(run("pgrep", "-x", name).returncode == 0 for name in ("yay", "makepkg"))
+
+
+def scan_aur() -> tuple[int, str, str]:
+    gone, kept = aur_builds()
+    # Leaves out what's in unreadable pkg/ folders: a scan changes nothing
+    size = disk_usage(gone) + disk_usage(path for folder in kept for path in untracked(folder))
+    blocked = tr("A build is running") if building() else ""
+    return size, tr("Old sources and built packages, and %1 packages that are gone", len(gone)), blocked
+
+
+def clean_aur() -> str:
+    if building():
+        return tr("A build is running")
+    gone, kept = aur_builds()
+    for folder in gone:
+        allow_removal(folder)
+        shutil.rmtree(folder, ignore_errors=True)
+    for folder in kept:
+        allow_removal(folder)
+        run("git", "-C", str(folder), "clean", "-ffdx")
     return ""
 
 
@@ -335,10 +441,12 @@ PLACES = {
     "trash": Place(tr("Trash"), "gio", scan_trash, ignoring_names(clean_trash)),
     "nix": Place(tr("Unused Nix packages"), "nix-collect-garbage", scan_nix, ignoring_names(clean_nix)),
     "pacman": Place(tr("Package cache"), "paccache", scan_pacman, ignoring_names(clean_pacman)),
+    "aur": Place(tr("AUR builds"), "yay", scan_aur, ignoring_names(clean_aur)),
     "orphans": Place(tr("Orphaned packages"), "pacman", scan_orphans, clean_orphans, orphans),
     "app-cache": Place(tr("App caches"), "du", scan_app_caches, ignoring_names(clean_app_caches)),
     "flatpak": Place(tr("Flatpak leftovers"), "flatpak", scan_flatpak, ignoring_names(clean_flatpak)),
     "gradle": Place(tr("Gradle caches"), "du", scan_gradle, ignoring_names(clean_gradle)),
+    "crashes": Place(tr("Quickshell crash reports"), "du", scan_crash_reports, ignoring_names(clean_crash_reports)),
     "journal": Place(tr("System logs"), "journalctl", scan_journal, ignoring_names(clean_journal)),
 }
 
