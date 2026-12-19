@@ -79,7 +79,7 @@ Scope {
             }
             const devices = Batteries.devices.map(device => ({
                         key: device.key,
-                        percent: device.percent,
+                        percent: device.reportedPercent,
                         state: Batteries.logState(device),
                         answered: device.updated / 1000
                     }));
@@ -102,7 +102,13 @@ Scope {
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    Batteries.estimates = JSON.parse(text).estimates;
+                    const output = JSON.parse(text);
+                    Batteries.estimates = output.estimates;
+                    // A new value rebuilds Batteries.devices and so runs
+                    // this again: only when the charges changed
+                    if (JSON.stringify(output.charges) !== JSON.stringify(Batteries.charges)) {
+                        Batteries.charges = output.charges;
+                    }
                 } catch (error) {
                     // It printed why on stderr; keep the last estimates
                     console.warn(`device-battery-log.py: ${error}`);
