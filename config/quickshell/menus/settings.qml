@@ -123,6 +123,12 @@ ShellRoot {
             if (m.hdr) {
                 f.push("supports_hdr = 1");
             }
+            // Wide colour and HDR need 10 bits: in 8-bit mode Hyprland warns,
+            // and a fullscreen window that cm_auto_hdr switches the monitor
+            // to HDR for shows banding and wrong colours.
+            if (m.wideColor || m.hdr) {
+                f.push("bitdepth = 10");
+            }
         }
         return `hl.monitor({ ${f.join(", ")} })`;
     }
