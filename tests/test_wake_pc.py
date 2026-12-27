@@ -1,4 +1,5 @@
 # pyright: strict
+import socket
 import unittest
 
 from helpers import load
@@ -40,7 +41,10 @@ class Soap(unittest.TestCase):
 
 
 class FindHost(unittest.TestCase):
-    hosts = [wake_pc.Host("phone", "AA:00:00:00:00:01"), wake_pc.Host("Desk", "AA:00:00:00:00:02")]
+    hosts = [
+        wake_pc.Host("phone", "AA:00:00:00:00:01", "10.0.0.6"),
+        wake_pc.Host("Desk", "AA:00:00:00:00:02", "10.0.0.7"),
+    ]
 
     def test_any_case(self) -> None:
         host = wake_pc.find_host(self.hosts, "desk")
@@ -49,6 +53,37 @@ class FindHost(unittest.TestCase):
 
     def test_unknown(self) -> None:
         self.assertIsNone(wake_pc.find_host(self.hosts, "server"))
+
+
+class ParseArguments(unittest.TestCase):
+    def test_name(self) -> None:
+        self.assertEqual(wake_pc.parse_arguments(["desk"]), wake_pc.Arguments("desk", False, []))
+
+    def test_ssh_with_its_arguments(self) -> None:
+        arguments = wake_pc.parse_arguments(["--ssh", "desk", "-l", "me", "uptime"])
+        self.assertEqual(arguments, wake_pc.Arguments("desk", True, ["-l", "me", "uptime"]))
+
+    def test_invalid(self) -> None:
+        for args in [[], ["--ssh"], ["-h"], ["--ssh", "-l"], ["desk", "extra"]]:
+            with self.subTest(args=args):
+                self.assertIsNone(wake_pc.parse_arguments(args))
+
+
+class SshCommand(unittest.TestCase):
+    def test_connects_to_the_address_under_the_name(self) -> None:
+        host = wake_pc.Host("desk", "AA:00:00:00:00:02", "10.0.0.7")
+        self.assertEqual(
+            wake_pc.ssh_command(host, ["uptime"]),
+            ["ssh", "-o", "HostKeyAlias=desk", "10.0.0.7", "uptime"],
+        )
+
+
+class IsPortOpen(unittest.TestCase):
+    def test_listening_and_closed(self) -> None:
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            port = server.getsockname()[1]
+            self.assertTrue(wake_pc.is_port_open("127.0.0.1", port))
+        self.assertFalse(wake_pc.is_port_open("127.0.0.1", port))
 
 
 if __name__ == "__main__":
