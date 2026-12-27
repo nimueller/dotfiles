@@ -22,6 +22,10 @@ EJECT_ACTION = "eject"
 
 def icon_name(volume: Gio.Volume) -> str:
     icon = volume.get_icon()
+    # An icon with an emblem (the lock of a read-only drive): the drive's own
+    # icon is inside
+    if isinstance(icon, Gio.EmblemedIcon):
+        icon = icon.get_icon()
     if isinstance(icon, Gio.ThemedIcon):
         return icon.get_names()[0]
     return FALLBACK_ICON

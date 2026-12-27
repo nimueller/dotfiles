@@ -158,7 +158,7 @@ Singleton {
             const endTime = Qt.formatTime(new Date(timer.end), "HH:mm");
             body = I18n.tr("The %1 timer ran out at %2, while the shell wasn't running.", duration, endTime);
         }
-        Quickshell.execDetached(["notify-send", "-a", I18n.tr("Timer"), "-u", "critical", "-i", alarmIcon.icon, title, body]);
+        Quickshell.execDetached(["notify-send", "-a", I18n.tr("Timer"), "-u", "critical", "-i", "alarm-symbolic", title, body]);
         Quickshell.execDetached(["pw-play", sound]);
     }
 
@@ -179,14 +179,6 @@ Singleton {
             root.timers = saved;
             root.ringDue();
         }
-    }
-
-    // Adwaita's alarm clock in the red of critical notifications
-    TintedIcon {
-        id: alarmIcon
-
-        name: "status/alarm-symbolic"
-        color: Theme.red
     }
 
     Timer {

@@ -50,8 +50,14 @@ Scope {
     // the icon of its desktop entry. Quickshell hands app icons over as
     // image://icon/<name or path>; paths are kept as file:// so the icon
     // still shows after a restart, names must exist in the icon theme.
+    // A name Adwaita has a symbolic icon for ("phone", "dialog-error")
+    // becomes that, in the card's colour; the desktop entry's icon is the
+    // app's own and stays as it is.
     function iconFor(n) {
-        for (let c of [n.image, n.appIcon, DesktopEntries.byId(n.desktopEntry)?.icon]) {
+        const appIcons = [n.image, n.appIcon];
+        const candidates = [...appIcons, DesktopEntries.byId(n.desktopEntry)?.icon];
+        for (let i = 0; i < candidates.length; i++) {
+            let c = candidates[i];
             if (!c) {
                 continue;
             }
@@ -64,12 +70,24 @@ Scope {
             if (c.includes("://")) {
                 return c;
             }
+            if (i < appIcons.length) {
+                const tinted = tintedIcons.tinted(c, iconColor(urgencyLevel(n.urgency)));
+                if (tinted) {
+                    return tinted;
+                }
+            }
             const path = Quickshell.iconPath(c, true);
             if (path) {
                 return path;
             }
         }
         return "";
+    }
+
+    // The colour of the cards' icon chip (NotificationCard.qml,
+    // NotificationToast.qml)
+    function iconColor(urgency) {
+        return urgency === 2 ? Theme.red : Theme.lavender;
     }
 
     function entry(key) {
@@ -324,6 +342,15 @@ Scope {
 
     // History file ----------------------------------------------------------------
 
+    // A theme icon saved before the symbolic ones were tinted gets tinted now
+    function savedIcon(e) {
+        const prefix = "image://icon/";
+        if (!e.icon.startsWith(prefix)) {
+            return e.icon;
+        }
+        return tintedIcons.tinted(e.icon.slice(prefix.length), iconColor(e.urgency)) || e.icon;
+    }
+
     function changed() {
         saveTimer.restart();
     }
@@ -342,6 +369,7 @@ Scope {
                 Qt.callLater(root.endDndIfDue);
                 root.entries = (saved.entries ?? []).map(e => Object.assign({}, e, {
                         key: root.nextKey++,
+                        icon: root.savedIcon(e),
                         n: null
                     }));
             } catch (e) {}
@@ -377,6 +405,10 @@ Scope {
         repeat: true
         triggeredOnStart: true
         onTriggered: root.endDndIfDue()
+    }
+
+    TintedIcons {
+        id: tintedIcons
     }
 
     NotificationServer {
