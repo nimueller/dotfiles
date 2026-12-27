@@ -1,6 +1,7 @@
 # pyright: strict
 import socket
 import unittest
+from unittest import mock
 
 from helpers import load
 
@@ -57,14 +58,26 @@ class FindHost(unittest.TestCase):
 
 class ParseArguments(unittest.TestCase):
     def test_name(self) -> None:
-        self.assertEqual(wake_pc.parse_arguments(["desk"]), wake_pc.Arguments("desk", False, []))
+        self.assertEqual(wake_pc.parse_arguments(["desk"]), wake_pc.Arguments("desk", False, True, []))
+
+    def test_no_wait(self) -> None:
+        self.assertEqual(wake_pc.parse_arguments(["--no-wait", "desk"]), wake_pc.Arguments("desk", False, False, []))
 
     def test_ssh_with_its_arguments(self) -> None:
         arguments = wake_pc.parse_arguments(["--ssh", "desk", "-l", "me", "uptime"])
-        self.assertEqual(arguments, wake_pc.Arguments("desk", True, ["-l", "me", "uptime"]))
+        self.assertEqual(arguments, wake_pc.Arguments("desk", True, True, ["-l", "me", "uptime"]))
 
     def test_invalid(self) -> None:
-        for args in [[], ["--ssh"], ["-h"], ["--ssh", "-l"], ["desk", "extra"]]:
+        for args in [
+            [],
+            ["--ssh"],
+            ["-h"],
+            ["--ssh", "-l"],
+            ["desk", "extra"],
+            ["--no-wait", "desk", "extra"],
+            ["--no-wait", "--ssh", "desk"],
+            ["--ssh", "--no-wait", "desk"],
+        ]:
             with self.subTest(args=args):
                 self.assertIsNone(wake_pc.parse_arguments(args))
 
@@ -84,6 +97,25 @@ class IsPortOpen(unittest.TestCase):
             port = server.getsockname()[1]
             self.assertTrue(wake_pc.is_port_open("127.0.0.1", port))
         self.assertFalse(wake_pc.is_port_open("127.0.0.1", port))
+
+
+class IsUp(unittest.TestCase):
+    def check(self, *, port_open: bool, ping: bool, needs_ssh: bool) -> bool:
+        with (
+            mock.patch.object(wake_pc, "is_port_open", return_value=port_open),
+            mock.patch.object(wake_pc, "answers_ping", return_value=ping),
+        ):
+            return wake_pc.is_up("10.0.0.7", needs_ssh)
+
+    def test_ping_is_enough_without_ssh(self) -> None:
+        self.assertTrue(self.check(port_open=False, ping=True, needs_ssh=False))
+
+    def test_ssh_needs_the_port(self) -> None:
+        self.assertFalse(self.check(port_open=False, ping=True, needs_ssh=True))
+        self.assertTrue(self.check(port_open=True, ping=False, needs_ssh=True))
+
+    def test_nothing_answers(self) -> None:
+        self.assertFalse(self.check(port_open=False, ping=False, needs_ssh=False))
 
 
 if __name__ == "__main__":
