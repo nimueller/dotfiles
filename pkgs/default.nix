@@ -91,7 +91,8 @@ in
     ]
   );
   # Wakes a computer of the home network by its name through the FRITZ!Box,
-  # also over the VPN, where a magic packet from here doesn't reach it
+  # also over the VPN, where a magic packet from here doesn't reach it; waits
+  # until it's up and can connect with ssh then
   wake-pc = pythonScript "wake-pc";
   # pgrep comes from the system too
   after-unlock = shellScript "after-unlock" [ ];
