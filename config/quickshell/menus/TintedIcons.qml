@@ -40,7 +40,8 @@ Scope {
             return "";
         }
         const colorName = color.toString();
-        const target = `${cacheHome}/quickshell-${base}${symbolicSuffix}-${colorName.slice(1)}.svg`;
+        const fileName = source.split("/").pop().replace(/\.svg$/, "");
+        const target = `${cacheHome}/quickshell-${fileName}-${colorName.slice(1)}.svg`;
         reader.path = source;
         writer.path = target;
         writer.setText(recolor(reader.text(), colorName));
@@ -53,9 +54,31 @@ Scope {
         return svg.replace(sourceColors, colorName).replace("<svg", `<svg fill="${colorName}"`);
     }
 
+    // Like the icon theme spec, a name Adwaita doesn't have falls back to a
+    // shorter one: "drive-removable-media-usb" to "drive-removable-media".
+    // Not down to a single word, where "audio" or "video" would stand in
+    // for an app's own icon.
     function find(base) {
+        for (let name = base; name !== ""; name = shorter(name)) {
+            const path = findExact(name);
+            if (path) {
+                return path;
+            }
+        }
+        return "";
+    }
+
+    function shorter(name) {
+        const dash = name.lastIndexOf("-");
+        if (dash < 0 || !name.slice(0, dash).includes("-")) {
+            return "";
+        }
+        return name.slice(0, dash);
+    }
+
+    function findExact(name) {
         for (const category of categories) {
-            const path = `${themePath}/${category}/${base}${symbolicSuffix}.svg`;
+            const path = `${themePath}/${category}/${name}${symbolicSuffix}.svg`;
             reader.path = path;
             if (reader.text() !== "") {
                 return path;
