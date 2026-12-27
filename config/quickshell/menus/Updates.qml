@@ -42,11 +42,16 @@ Singleton {
     // their default answer (a conflict aborts, then `upgrade` asks), and
     // sudo kept alive (--sudoloop) so installing the AUR builds doesn't ask
     // again. Most packages are already in the cache (download-updates.sh).
+    // When the system part fails (a conflict, an unmet dependency), the rest
+    // still runs, and the last line says so in red: above it, reboot-check's
+    // green "No reboot needed" would read as a successful update.
     function update() {
         const system = aurHelper ? `${aurHelper} -Syu --noconfirm --sudoloop --removemake` : "sudo pacman -Syu --noconfirm";
         const flatpak = "flatpak update -y --noninteractive";
         const done = `'${Quickshell.shellPath("ipc.sh")}' updates refresh`;
-        updater.command = ["kitty", "--hold", "sh", "-c", `${system}; ${flatpak}; reboot-check; ${done}`];
+        const failed = "printf '\\033[1;31m%s\\033[0m\\n' 'The system update failed, see above. Fix it, then run upgrade.'";
+        const script = `${system} || system_failed=1; ${flatpak}; reboot-check; ${done}; if [ -n "$system_failed" ]; then ${failed}; fi`;
+        updater.command = ["kitty", "--hold", "sh", "-c", script];
         updater.running = true;
     }
 
