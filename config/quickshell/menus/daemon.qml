@@ -185,6 +185,10 @@ ShellRoot {
         onTriggered: nightLight.running = true
     }
 
+    // Turns the screen with the device and follows the light around it: naming
+    // the singleton starts its helper
+    readonly property bool screenSensors: ScreenSensors.canRotate || ScreenSensors.canDim
+
     // Downloads, Documents etc. stay in Files' sidebar (bookmarks.py)
     Process {
         id: bookmarks

@@ -463,6 +463,32 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
         }
     }
 
+    // The sensors, on devices that have them (screen-sensors.py)
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+        visible: ScreenSensors.canRotate || ScreenSensors.canDim
+
+        Toggle {
+            visible: ScreenSensors.canRotate
+            glyph: 0xf0450 // 󰑐
+            title: I18n.tr("Turn with the device")
+            detail: ScreenSensors.rotate ? I18n.tr("In tablet mode") : I18n.tr("Off")
+            checked: ScreenSensors.rotate
+            accent: Theme.lavender
+            onToggled: ScreenSensors.set("rotate", !ScreenSensors.rotate)
+        }
+        Toggle {
+            visible: ScreenSensors.canDim
+            glyph: 0xf00df // 󰃟
+            title: I18n.tr("Automatic brightness")
+            detail: ScreenSensors.dim ? I18n.tr("By the light around") : I18n.tr("Off")
+            checked: ScreenSensors.dim
+            accent: Theme.lavender
+            onToggled: ScreenSensors.set("brightness", !ScreenSensors.dim)
+        }
+    }
+
     // The night light's schedule, from the click on it
     Rectangle {
         Layout.fillWidth: true
