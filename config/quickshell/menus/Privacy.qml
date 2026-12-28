@@ -11,9 +11,11 @@ import Quickshell.Services.Pipewire
 //  - Screen: xdg-desktop-portal-hyprland's stream nodes, which only exist
 //    while a screen or window is shared (OBS: while a screen capture source
 //    exists, not only while recording).
-//  - Camera: browsers open /dev/video* directly rather than through PipeWire,
-//    so this looks for any process holding a video device open (PipeWire
-//    included, while an app streams the camera through it), every 2 s.
+//  - Camera: either a stream that PipeWire links to a camera, or a process
+//    holding a video device open, as browsers do that don't go through
+//    PipeWire (looked for every 2 s). PipeWire and WirePlumber don't count
+//    there: with libcamera they keep the devices open all the time, only to
+//    offer the cameras.
 // When one of them starts being used, the OSD says so and by which apps;
 // clicking the bar's chip lists them (PrivacyPanel.qml).
 Item {
@@ -27,12 +29,20 @@ Item {
         const isMicrophone = n => !isTrue(n, "stream.monitor") && !isTrue(n, "stream.capture.sink");
         return recordings.filter(isMicrophone);
     }
-    // Video recording streams: the screen's consumers (and PipeWire cameras')
-    readonly property var videoStreams: Pipewire.nodes.values.filter(n => !n.audio && n.isStream && !n.isSink)
+    // Streams of apps that get a camera's picture through PipeWire
+    readonly property var cameraStreams: {
+        const isCamera = n => /^(libcamera|v4l2)_input\./.test(n?.name ?? "");
+        return Pipewire.linkGroups.values.filter(g => isCamera(g.source) && g.target).map(g => g.target);
+    }
+    // Video recording streams: the screen's consumers
+    readonly property var videoStreams: {
+        const isVideo = n => !n.audio && n.isStream && !n.isSink;
+        return Pipewire.nodes.values.filter(n => isVideo(n) && !cameraStreams.includes(n));
+    }
 
     readonly property bool microphone: microphones.length > 0
     readonly property bool screen: Pipewire.nodes.values.some(n => n.name === "xdg-desktop-portal-hyprland")
-    property bool camera: false
+    readonly property bool camera: cameraProcesses.length > 0 || cameraStreams.length > 0
 
     readonly property bool active: microphone || screen || camera
 
@@ -40,7 +50,11 @@ Item {
     // window } each, named and drawn like in the sound menu; window is null
     // when the app has none
     property var cameraProcesses: [] // { pid, comm }
-    readonly property var cameraUsers: unique(cameraProcesses.map(c => {
+    readonly property var cameraUsers: unique([...cameraStreams.map(streamUser), ...cameraProcesses.map(processUser)])
+    readonly property var microphoneUsers: unique(microphones.map(streamUser))
+    readonly property var screenUsers: unique(videoStreams.map(streamUser))
+
+    function processUser(c) {
         const window = Windows.forPid(c.pid);
         const entry = Windows.entry(window);
         const iconNames = [entry?.icon, c.comm, Windows.launcherEntry(c.pid)?.icon];
@@ -51,9 +65,7 @@ Item {
             pid: c.pid,
             window
         };
-    }))
-    readonly property var microphoneUsers: unique(microphones.map(streamUser))
-    readonly property var screenUsers: unique(videoStreams.map(streamUser))
+    }
 
     // Flatpaks send their PID inside the sandbox: theirs is the window's
     function streamUser(node) {
@@ -85,7 +97,7 @@ Item {
 
     // properties is only filled in for bound nodes
     PwObjectTracker {
-        objects: [...root.recordings, ...root.videoStreams]
+        objects: [...root.recordings, ...root.videoStreams, ...root.cameraStreams]
     }
 
     // The names of the processes holding a camera open
@@ -99,7 +111,6 @@ Item {
                             comm: l.slice(l.indexOf(" ") + 1)
                         }));
                 root.cameraProcesses = holders.filter(h => h.comm !== "pipewire" && h.comm !== "wireplumber");
-                root.camera = holders.length > 0;
             }
         }
     }
