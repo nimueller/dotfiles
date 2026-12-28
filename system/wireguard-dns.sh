@@ -17,7 +17,10 @@
 # afterwards every lookup, including the endpoint's, goes into the tunnel
 # that has nowhere to send it. So when another connection comes up and such
 # a tunnel's DNS server doesn't answer, the tunnel is started again, now
-# with a network to resolve its endpoint on.
+# with a network to resolve its endpoint on. It is taken down first: starting
+# it again while it's up may keep its DNS in place, and the endpoint's lookup
+# would go into the dead tunnel once more. If it still doesn't answer, it is
+# tried again a few times.
 set -u
 
 interface=$1
@@ -31,6 +34,7 @@ ping_count=3
 ping_timeout=2
 # Seconds to wait for the restart
 restart_timeout=20
+restart_tries=3
 
 # is_wireguard uuid
 is_wireguard() {
@@ -74,6 +78,29 @@ handle_wireguard_up() {
     nmcli device reapply "$interface"
 }
 
+is_active() {
+    nmcli -g UUID connection show --active | grep -qxF "$1"
+}
+
+# restart_tunnel uuid device: until its DNS server answers
+restart_tunnel() {
+    local try
+    for ((try = 1; try <= restart_tries; try++)); do
+        # Turned off in the meantime, e.g. by the user: leave it off
+        if ! is_active "$1"; then
+            return 0
+        fi
+        nmcli --wait "$restart_timeout" connection down "$1"
+        # If it doesn't start, it stays off, and the network's own DNS answers
+        nmcli --wait "$restart_timeout" connection up "$1" || return 1
+        if answers_dns "$1" "$2"; then
+            return 0
+        fi
+    done
+    echo "$2 still doesn't answer after $restart_tries restarts" >&2
+    return 1
+}
+
 # Another connection came up: start again the full tunnels that are stuck
 restart_stuck_tunnels() {
     local active_uuid type device
@@ -84,7 +111,7 @@ restart_stuck_tunnels() {
         if ! has_all_names "$active_uuid" || answers_dns "$active_uuid" "$device"; then
             continue
         fi
-        nmcli --wait "$restart_timeout" connection up "$active_uuid"
+        restart_tunnel "$active_uuid" "$device"
     done < <(nmcli -g UUID,TYPE,DEVICE connection show --active)
 }
 
