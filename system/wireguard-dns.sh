@@ -115,7 +115,10 @@ restart_stuck_tunnels() {
     done < <(nmcli -g UUID,TYPE,DEVICE connection show --active)
 }
 
-if [ "$action" != up ] || [ -z "$uuid" ]; then
+# NetworkManager also reports the loopback interface, at boot before there is
+# any network: restarting a tunnel then is in vain and delays the event of the
+# Wi-Fi that follows
+if [ "$action" != up ] || [ -z "$uuid" ] || [ "$interface" = lo ]; then
     exit 0
 fi
 if is_wireguard "$uuid"; then
