@@ -13,8 +13,8 @@ import Quickshell.Io
 // news among them, and the age of flake.lock) and the live use of CPU,
 // memory, swap, the disks (/ and the home folder's, if that's another
 // partition) and GPU, read every 2 seconds while it's open, and the
-// brightness of the screens (the backlight, or monitors over DDC/CI), switches
-// to keep the screen awake (Awake.qml) and for the night light (hyprsunset,
+// brightness of the screens (the backlight, or monitors over DDC/CI), tiles
+// (QuickTile.qml) to keep the screen awake (Awake.qml) and for the night light (hyprsunset,
 // scheduled by night-light.py; a click on it shows when it's on). The gear
 // opens Machine Settings. Also
 // Bluetooth, the on-screen keyboard and power, which a compact bar
@@ -274,37 +274,47 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
         }
     }
 
-    // At a glance
-    GridLayout {
+    // At a glance: the names as wide as the longest of them, in any language
+    RowLayout {
+        id: glance
+
+        readonly property var rows: root.infoRows()
+
         Layout.fillWidth: true
-        columns: 2
-        columnSpacing: 14
-        rowSpacing: 6
+        spacing: 14
 
-        Repeater {
-            model: root.infoRows()
+        ColumnLayout {
+            spacing: 6
 
-            delegate: Item {
-                required property var modelData
+            Repeater {
+                model: glance.rows
 
-                Layout.columnSpan: 2
-                Layout.fillWidth: true
-                implicitHeight: 18
+                delegate: Label {
+                    required property var modelData
 
-                Label {
-                    width: 90
-                    text: parent.modelData[1]
+                    Layout.preferredHeight: 18
+                    text: modelData[1]
                     color: Theme.overlay1
                 }
-                Label {
-                    x: 90
-                    width: parent.width - 90
-                    text: parent.modelData[2]
+            }
+        }
+        ColumnLayout {
+            spacing: 6
+
+            Repeater {
+                model: glance.rows
+
+                delegate: Label {
+                    required property var modelData
+
+                    Layout.preferredHeight: 18
+                    Layout.fillWidth: true
+                    text: modelData[2]
                     color: {
-                        if (parent.modelData[0] === "news") {
+                        if (modelData[0] === "news") {
                             return Theme.red;
                         }
-                        if (root.needsAttention(parent.modelData[0])) {
+                        if (root.needsAttention(modelData[0])) {
                             return Theme.peach;
                         }
                         return Theme.text;
@@ -314,14 +324,16 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
         }
     }
 
-    // Bluetooth (the row opens its menu, the switch turns it on and off) and
-    // the on-screen keyboard
-    RowLayout {
+    // Tiles of one size, two in a row
+    GridLayout {
         Layout.fillWidth: true
         Layout.topMargin: 6
-        spacing: 6
+        columns: 2
+        columnSpacing: 6
+        rowSpacing: 6
 
-        Rectangle {
+        // Opens the Bluetooth menu, its circle turns Bluetooth on and off
+        QuickTile {
             id: bluetooth
 
             readonly property bool on: root.adapter?.enabled ?? false
@@ -329,102 +341,55 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
             readonly property var device: connected.length === 1 ? connected[0] : null
 
             visible: !!root.adapter || root.bluetoothHardware
-            Layout.fillWidth: true
-            implicitHeight: Modes.touch ? 36 : 28
-            radius: 8
-            color: btMouse.containsMouse ? Theme.surface1 : Theme.surface0
-
-            Behavior on color {
-                ColorAnimation {
-                    duration: 150
+            glyph: {
+                if (!on) {
+                    return 0xf00b2; // 󰂲
                 }
+                if (connected.length > 0) {
+                    return 0xf00b1; // 󰂱
+                }
+                return 0xf00af; // 󰂯
             }
-
-            MouseArea {
-                id: btMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.open("bluetooth")
+            title: "Bluetooth"
+            note: device?.batteryAvailable ? `${Math.round(device.battery * 100)} %` : ""
+            detail: {
+                if (!on) {
+                    return I18n.tr("Off");
+                }
+                if (device) {
+                    return device.name;
+                }
+                if (connected.length > 0) {
+                    return I18n.tr("%1 connected", connected.length);
+                }
+                return I18n.tr("On");
             }
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 8
-                spacing: 8
-
-                Label {
-                    // 󰂲 󰂱 󰂯
-                    text: {
-                        if (!bluetooth.on) {
-                            return Theme.glyph(0xf00b2);
-                        }
-                        if (bluetooth.connected.length) {
-                            return Theme.glyph(0xf00b1);
-                        }
-                        return Theme.glyph(0xf00af);
-                    }
-                    color: bluetooth.on ? Theme.blue : Theme.overlay1
-                }
-                Label {
-                    text: "Bluetooth"
-                    font.bold: true
-                }
-                Label {
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    text: {
-                        if (!bluetooth.on) {
-                            return I18n.tr("Off");
-                        }
-                        const d = bluetooth.device;
-                        if (d) {
-                            return `${d.name}${d.batteryAvailable ? ` · ${Math.round(d.battery * 100)} %` : ""}`;
-                        }
-                        return bluetooth.connected.length ? I18n.tr("%1 connected", bluetooth.connected.length) : I18n.tr("On");
-                    }
-                    color: Theme.subtext0
-                }
-                Switch {
-                    visible: !!root.adapter
-                    checked: bluetooth.on
-                    accent: Theme.blue
-                    onToggled: root.adapter.enabled = !bluetooth.on
-                }
-            }
+            checked: on
+            available: !!root.adapter
+            expandable: true
+            accent: Theme.blue
+            onClicked: root.open("bluetooth")
+            onToggled: root.adapter.enabled = !on
         }
-
-        Item {
-            visible: !bluetooth.visible
-            Layout.fillWidth: true
-        }
-        IconButton {
-            glyph: Theme.glyph(0xf030c) // 󰌌
-            text: I18n.tr("Keyboard")
-            onClicked: {
+        QuickTile {
+            glyph: 0xf030c // 󰌌
+            title: I18n.tr("Keyboard")
+            detail: I18n.tr("On the screen")
+            onToggled: {
                 Quickshell.execDetached([Quickshell.shellPath("osk.sh")]);
                 root.close();
             }
         }
-    }
-
-    // The screen: stay awake by hand, and the night light, which its switch
-    // turns on or off until the next sunset or sunrise (night-light.py); a
-    // click elsewhere on it shows the schedule
-    RowLayout {
-        Layout.fillWidth: true
-        spacing: 6
-
-        Toggle {
+        QuickTile {
             glyph: Awake.manual ? 0xf0176 : 0xf04b2 // 󰅶 / 󰒲
             title: I18n.tr("Stay awake")
             detail: Awake.manual ? I18n.tr("No lock") : I18n.tr("Off")
             checked: Awake.manual
-            accent: Theme.lavender
             onToggled: Awake.manual = !Awake.manual
         }
-        Toggle {
+        // Its circle turns it on or off until the next sunset or sunrise
+        // (night-light.py), a click elsewhere on it shows the schedule
+        QuickTile {
             glyph: 0xf0594 // 󰖔
             title: I18n.tr("Night light")
             detail: {
@@ -444,7 +409,7 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
                 return I18n.tr("From %1", t.from);
             }
             checked: root.nightLight?.on ?? false
-            enabled: !!root.nightLight
+            available: !!root.nightLight
             expandable: true
             expanded: root.nightOpen
             onClicked: root.nightOpen = !root.nightOpen
@@ -460,6 +425,23 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
                     Quickshell.execDetached(["hyprctl", "hyprsunset", "identity"]);
                 }
             }
+        }
+        // The sensors, on devices that have them (screen-sensors.py)
+        QuickTile {
+            visible: ScreenSensors.canRotate
+            glyph: 0xf0450 // 󰑐
+            title: I18n.tr("Auto-rotate")
+            detail: ScreenSensors.rotate ? I18n.tr("In tablet mode") : I18n.tr("Off")
+            checked: ScreenSensors.rotate
+            onToggled: ScreenSensors.set("rotate", !ScreenSensors.rotate)
+        }
+        QuickTile {
+            visible: ScreenSensors.canDim
+            glyph: 0xf00df // 󰃟
+            title: I18n.tr("Auto brightness")
+            detail: ScreenSensors.dim ? I18n.tr("By the light around") : I18n.tr("Off")
+            checked: ScreenSensors.dim
+            onToggled: ScreenSensors.set("brightness", !ScreenSensors.dim)
         }
     }
 
@@ -734,32 +716,17 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
         accent: Theme.green
     }
 
-    // Right-aligned, wrapping when the buttons don't fit on one line (in
-    // German, with an update, they don't); right to left, so the last button
-    // comes first
-    Flow {
+    // Buttons of one size: three in a row, or two by two with an update
+    GridLayout {
         Layout.fillWidth: true
         Layout.topMargin: 4
-        spacing: 6
-        layoutDirection: Qt.RightToLeft
+        columns: Updates.total > 0 ? 2 : 3
+        columnSpacing: 6
+        rowSpacing: 6
+        uniformCellWidths: true
 
         IconButton {
-            glyph: Theme.glyph(0xf0128) // 󰄨
-            text: I18n.tr("System monitor")
-            onClicked: {
-                Quickshell.execDetached(["kitty", "btop"]);
-                root.close();
-            }
-        }
-        IconButton {
-            glyph: Theme.glyph(0xf02ca) // 󰋊
-            text: I18n.tr("Drives")
-            onClicked: {
-                Menus.toggle("disks");
-                root.close();
-            }
-        }
-        IconButton {
+            Layout.fillWidth: true
             glyph: Theme.glyph(0xf00e2) // 󰃢
             text: I18n.tr("Clean up")
             onClicked: {
@@ -768,6 +735,25 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
             }
         }
         IconButton {
+            Layout.fillWidth: true
+            glyph: Theme.glyph(0xf02ca) // 󰋊
+            text: I18n.tr("Drives")
+            onClicked: {
+                Menus.toggle("disks");
+                root.close();
+            }
+        }
+        IconButton {
+            Layout.fillWidth: true
+            glyph: Theme.glyph(0xf0128) // 󰄨
+            text: I18n.tr("System monitor")
+            onClicked: {
+                Quickshell.execDetached(["kitty", "btop"]);
+                root.close();
+            }
+        }
+        IconButton {
+            Layout.fillWidth: true
             visible: Updates.total > 0
             glyph: Theme.glyph(0xf06b0) // 󰚰
             text: I18n.tr("Update")
@@ -781,77 +767,6 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
                     Updates.update();
                 }
                 root.close();
-            }
-        }
-    }
-
-    // A switch with a glyph, its name and state; the whole tile toggles
-    component Toggle: Rectangle {
-        id: toggle
-
-        property int glyph
-        property string title
-        property string detail
-        property bool checked
-        property bool enabled: true
-        property color accent
-        // A click besides the switch: clicked() instead of toggled(), e.g. for details
-        property bool expandable: false
-        property bool expanded: false
-        signal toggled
-        signal clicked
-
-        Layout.fillWidth: true
-        implicitHeight: Modes.touch ? 36 : 28
-        radius: 8
-        opacity: enabled ? 1 : 0.5
-        color: toggleMouse.containsMouse && enabled ? Theme.surface1 : Theme.surface0
-
-        Behavior on color {
-            ColorAnimation {
-                duration: 150
-            }
-        }
-
-        MouseArea {
-            id: toggleMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: toggle.enabled || toggle.expandable
-            cursorShape: Qt.PointingHandCursor
-            onClicked: toggle.expandable ? toggle.clicked() : toggle.toggled()
-        }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 8
-            spacing: 8
-
-            Label {
-                text: Theme.glyph(toggle.glyph)
-                color: toggle.checked ? toggle.accent : Theme.overlay1
-            }
-            Label {
-                text: toggle.title
-                font.bold: true
-            }
-            Label {
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                text: toggle.detail
-                color: Theme.subtext0
-            }
-            Label {
-                visible: toggle.expandable
-                text: Theme.glyph(toggle.expanded ? 0xf0143 : 0xf0140) // 󰅃 / 󰅀
-                color: Theme.overlay1
-            }
-            Switch {
-                checked: toggle.checked
-                enabled: toggle.enabled
-                accent: toggle.accent
-                onToggled: toggle.toggled()
             }
         }
     }
