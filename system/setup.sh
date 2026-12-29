@@ -442,24 +442,11 @@ has_cpu_driver() {
     powerprofilesctl 2>/dev/null | grep -q CpuDriver
 }
 
-# Without a CPU driver of its own (only "placeholder", e.g. on Snapdragon
-# laptops) power-profiles-daemon's power saver changes nothing: cap the CPU
-# clusters then instead (power-saver-cpu.sh)
-setup_cpu_cap() {
-    if is_enabled power-saver-cpu.service; then
-        install_root_script power-saver-cpu.sh power-saver-cpu
-        sudo systemctl restart power-saver-cpu.service
-        echo "Power saver already caps the CPU"
-        return
-    fi
-    if has_cpu_driver; then
-        return
-    fi
-    local question="power-profiles-daemon has no CPU driver here, so power saver does nothing."
-    question+=" Cap the CPU at about 70 % of its top speed in power saver?"
-    if ! ask "$question"; then
-        return
-    fi
+# WantedBy: like power-profiles-daemon itself, which starts after
+# multi-user.target. Wanted by multi-user.target, the service would have to
+# start before that target and after the daemon, and systemd breaks this cycle
+# at boot by not starting it.
+install_cpu_cap() {
     install_root_script power-saver-cpu.sh power-saver-cpu
     install_unit power-saver-cpu.service <<UNIT
 [Unit]
@@ -473,10 +460,31 @@ Restart=always
 RestartSec=5
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target
 UNIT
     sudo systemctl daemon-reload
-    sudo systemctl enable --now power-saver-cpu.service
+    # reenable: also removes the link of an earlier version's WantedBy
+    sudo systemctl reenable power-saver-cpu.service
+    sudo systemctl restart power-saver-cpu.service
+}
+
+# Without a CPU driver of its own (only "placeholder", e.g. on Snapdragon
+# laptops) power-profiles-daemon's power saver changes nothing: cap the CPU
+# clusters then instead (power-saver-cpu.sh)
+setup_cpu_cap() {
+    if is_enabled power-saver-cpu.service; then
+        install_cpu_cap
+        echo "Power saver already caps the CPU"
+        return
+    fi
+    if has_cpu_driver; then
+        return
+    fi
+    local question="power-profiles-daemon has no CPU driver here, so power saver does nothing."
+    question+=" Cap the CPU at about 70 % of its top speed in power saver?"
+    if ask "$question"; then
+        install_cpu_cap
+    fi
 }
 
 setup_power_profiles() {
