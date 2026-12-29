@@ -37,7 +37,8 @@ New scripts and rewrites follow these rules:
   - `install.sh` bootstraps a fresh machine (`curl … | bash`) and
     `system/setup.sh` runs before the session packages, which bring Python, are
     installed.
-  - `system/bluetooth-address.sh`, `system/power-saver-cpu.sh` and
+  - `system/bluetooth-address.sh`, `system/power-saver-cpu.sh`,
+    `system/fuse-before-sleep.sh` and
     `system/download-updates.sh` run as root from `/usr/local/lib`, outside
     of Nix.
   - `system/wireguard-dns.sh` runs as root from NetworkManager's
