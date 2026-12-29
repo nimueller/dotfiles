@@ -8,8 +8,12 @@ push directly to the main branch (`main`/`master`). Instead:
 1. Create a branch with a descriptive name, e.g. `fix/…`, `feat/…`,
    `chore/…`.
 2. Commit there and push the branch.
-3. Open a pull request against the main branch with `gh pr create` and
-   output the link to it.
+3. Open a pull request against the main branch with `gh pr create --base
+   <main branch>` and output the link to it. The base is always the main
+   branch, never another feature branch: a pull request merged into one shows
+   as merged, but its changes never reach the main branch. If a change builds
+   on a pull request that isn't merged yet, add it to that pull request as
+   another commit, or wait for the merge and then branch from the main branch.
 4. Let me test it before I merge: check out the branch where the running
    setup reads its files from (for the dotfiles that's `~/dotfiles`; remove
    the branch's worktree first, as a branch can only be checked out once),
