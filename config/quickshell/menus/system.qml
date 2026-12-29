@@ -43,6 +43,7 @@ Popup {
     property var gpu: null // { name, load, memUsed, memTotal, temp }
     property var backlight: null // { percent } of the built-in screen (backlight.py), null without one
     property var nightLight: null // { on } from hyprsunset, null while it isn't running
+    property string nightProblem: "" // why there's no night light: "missing" or "stopped"
     property var nightTimes: null // { night, schedule, from, until, place, temperature } from night-light.py
     readonly property int nightTemperature: nightTimes?.temperature ?? LocalSettings.nightLight.temperature
     property bool nightOpen: false // the night light's schedule shown
@@ -59,6 +60,28 @@ Popup {
     function openSettings(page) {
         Menus.settingsPage = page;
         open("settings");
+    }
+
+    // Why the night light can't be switched, short for its tile
+    function nightProblemText() {
+        if (nightProblem === "missing") {
+            return I18n.tr("Not installed");
+        }
+        if (nightProblem === "stopped") {
+            return I18n.tr("Not running");
+        }
+        return I18n.tr("Checking…");
+    }
+
+    // The same with what to do about it, "" while the night light works
+    function nightProblemHelp() {
+        if (nightProblem === "missing") {
+            return I18n.tr("The night light needs hyprsunset, which isn't installed. Install the package hyprsunset, then start it with: systemctl --user enable --now hyprsunset");
+        }
+        if (nightProblem === "stopped") {
+            return I18n.tr("The night light needs hyprsunset, which isn't running. Start it, now and at every login, with: systemctl --user enable --now hyprsunset");
+        }
+        return "";
     }
 
     function gib(bytes) {
@@ -353,6 +376,10 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
             title: "Bluetooth"
             note: device?.batteryAvailable ? `${Math.round(device.battery * 100)} %` : ""
             detail: {
+                // The menu says why, and what to do
+                if (!root.adapter) {
+                    return I18n.tr("No adapter");
+                }
                 if (!on) {
                     return I18n.tr("Off");
                 }
@@ -394,7 +421,7 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
             title: I18n.tr("Night light")
             detail: {
                 if (!root.nightLight) {
-                    return I18n.tr("Unavailable");
+                    return root.nightProblemText();
                 }
                 const t = root.nightTimes;
                 if (!t?.from) {
@@ -462,6 +489,15 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
             anchors.margins: 10
             spacing: 6
 
+            // First, as the schedule does nothing until that's solved
+            Label {
+                visible: text !== ""
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                text: root.nightProblemHelp()
+                color: Theme.peach
+            }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
@@ -530,13 +566,26 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
     }
 
     // hyprsunset's state: on when it tints, i.e. no identity matrix and a
-    // temperature below its default of 6000 K. hyprctl fails without it.
+    // temperature below its default of 6000 K. hyprctl fails without it:
+    // then whether it's installed at all.
     Process {
         running: true
-        command: ["sh", "-c", "hyprctl hyprsunset identity get && hyprctl hyprsunset temperature"]
+        command: ["sh", "-c", `if hyprctl hyprsunset identity get; then
+    hyprctl hyprsunset temperature
+elif command -v hyprsunset >/dev/null; then
+    echo stopped
+else
+    echo missing
+fi`]
         stdout: StdioCollector {
             onStreamFinished: {
-                const [identity, kelvin] = text.trim().split("\n");
+                const lines = text.trim().split("\n");
+                const last = lines[lines.length - 1];
+                if (last === "missing" || last === "stopped") {
+                    root.nightProblem = last;
+                    return;
+                }
+                const [identity, kelvin] = lines;
                 if (identity === "true" || identity === "false") {
                     root.nightLight = {
                         on: identity === "false" && parseInt(kelvin) < 6000
