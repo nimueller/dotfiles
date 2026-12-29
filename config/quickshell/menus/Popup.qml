@@ -67,6 +67,9 @@ PanelWindow {
         left: atLeft ? 6 : 0
     }
 
+    // What fits on the screen above the bar. A card that needs more scrolls.
+    readonly property real room: (screen?.height ?? 0) - 60
+
     // Bigger in tablet mode, for fingers: the card at its usual size, scaled
     // up, so the menus need no sizes of their own for it. As far as the
     // screen's height allows, above the bar.
@@ -74,7 +77,6 @@ PanelWindow {
         if (!Modes.tablet) {
             return 1;
         }
-        const room = (screen?.height ?? 0) - 60;
         return Math.max(1, Math.min(1.3, room / card.implicitHeight));
     }
 
@@ -96,8 +98,10 @@ PanelWindow {
     Rectangle {
         id: card
 
+        readonly property int margin: 16
+
         width: root.cardWidth
-        implicitHeight: body.implicitHeight + 32
+        implicitHeight: Math.min(body.implicitHeight + 2 * margin, root.room)
         scale: root.zoom
         transformOrigin: Item.TopLeft
         radius: 12
@@ -133,16 +137,38 @@ PanelWindow {
             }
         }
 
-        ColumnLayout {
-            id: body
+        Flickable {
+            id: scroller
 
-            anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
-                margins: 16
+            readonly property bool overflows: contentHeight > height
+
+            anchors.fill: parent
+            anchors.margins: 1 // the card's border
+            contentHeight: body.implicitHeight + 2 * body.y
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: overflows
+            clip: overflows
+
+            ColumnLayout {
+                id: body
+
+                x: card.margin - scroller.anchors.margins
+                y: x
+                width: scroller.width - 2 * x
+                spacing: 16
             }
-            spacing: 16
+        }
+
+        // Where it's scrolled to, in the card's margin
+        Rectangle {
+            visible: scroller.overflows
+            anchors.right: parent.right
+            anchors.rightMargin: 5
+            y: scroller.y + scroller.visibleArea.yPosition * scroller.height
+            width: 4
+            height: scroller.visibleArea.heightRatio * scroller.height
+            radius: 2
+            color: Theme.surface2
         }
     }
 }
