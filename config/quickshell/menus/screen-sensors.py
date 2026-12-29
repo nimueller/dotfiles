@@ -231,6 +231,9 @@ class Sensors:
             self.brightness.update(self.brightness.lux)
 
     def on_appeared(self, *_args: object) -> None:
+        self.find_sensors()
+
+    def find_sensors(self) -> None:
         found = {"rotate": bool(self.get("HasAccelerometer")), "brightness": bool(self.get("HasAmbientLight"))}
         if found["brightness"] and backlight("get") is None:
             found["brightness"] = False
@@ -247,6 +250,9 @@ class Sensors:
 
     def on_changed(self, *args: Any) -> None:
         _interface, changed, _invalidated = args[5].unpack()
+        # A sensor can show up well after the proxy, during boot
+        if "HasAccelerometer" in changed or "HasAmbientLight" in changed:
+            self.find_sensors()
         if "AccelerometerOrientation" in changed:
             self.rotation.update(str(changed["AccelerometerOrientation"]))
         if "LightLevel" in changed:
