@@ -775,6 +775,40 @@ setup_rtc_sync() {
     fi
 }
 
+install_fuse_before_sleep() {
+    install_root_script fuse-before-sleep.sh fuse-before-sleep
+    install_unit fuse-before-sleep.service <<UNIT
+[Unit]
+Description=Cut off network drives that no longer answer before sleep
+DefaultDependencies=no
+Before=sleep.target
+
+[Service]
+Type=oneshot
+ExecStart=$root_scripts/fuse-before-sleep
+TimeoutStartSec=15
+
+[Install]
+WantedBy=sleep.target
+UNIT
+    sudo systemctl daemon-reload
+    sudo systemctl enable fuse-before-sleep.service
+}
+
+# A process waiting for an unreachable network drive can't be frozen, and
+# then the suspend fails (fuse-before-sleep.sh)
+setup_fuse_before_sleep() {
+    echo "== Network drives and sleep"
+    if is_enabled fuse-before-sleep.service; then
+        install_fuse_before_sleep
+        echo "Network drives that no longer answer are already cut off before sleep"
+        return
+    fi
+    if ask "Cut off network drives that no longer answer before the computer goes to sleep?"; then
+        install_fuse_before_sleep
+    fi
+}
+
 main() {
     if ! has_command pacman; then
         echo "Not on Arch Linux. Install the equivalents of packages/session.txt yourself."
@@ -792,6 +826,7 @@ main() {
         setup_docker \
         setup_bluetooth \
         setup_power_profiles \
+        setup_fuse_before_sleep \
         setup_touch_screen \
         setup_touchpad \
         setup_update_downloads \
