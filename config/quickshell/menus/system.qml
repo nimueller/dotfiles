@@ -7,7 +7,8 @@ import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Io
 
-// System menu for the bar's distro logo: the system at a glance (host,
+// System menu for the bar's distro logo: the updates and what needs
+// attention, with a click on the title the whole system at a glance (host,
 // kernel, the monitors' resolutions, uptime, packages, waiting updates of
 // pacman, the AUR and Flatpak, the last upgrade, security fixes and Arch
 // news among them, and the age of flake.lock) and the live use of CPU,
@@ -26,7 +27,7 @@ Popup {
     atLeft: true
     cardWidth: 400
 
-    property var info: ({}) // os, kernel, host, packages, uptime (s)
+    property var info: ({}) // os, kernel, host, cores, packages, uptime (s)
     property var monitors: [] // hyprctl monitors: name, model, width, height, refreshRate, scale
     property real cpu: 0 // 0..1
     property var cpuTemp: null // °C
@@ -46,6 +47,7 @@ Popup {
     property string nightProblem: "" // why there's no night light: "missing" or "stopped"
     property var nightTimes: null // { night, schedule, from, until, place, temperature } from night-light.py
     readonly property int nightTemperature: nightTimes?.temperature ?? LocalSettings.nightLight.temperature
+    property bool infoOpen: false // the whole info list shown
     property bool nightOpen: false // the night light's schedule shown
 
     readonly property var adapter: Bluetooth.defaultAdapter
@@ -84,6 +86,18 @@ Popup {
         return "";
     }
 
+    // "8 cores · 54 °C"
+    function cpuText() {
+        const parts = [];
+        if (info.cores) {
+            parts.push(I18n.tr("%1 cores", info.cores));
+        }
+        if (cpuTemp !== null) {
+            parts.push(`${cpuTemp} °C`);
+        }
+        return parts.join(" · ");
+    }
+
     function gib(bytes) {
         return `${(bytes / 1073741824).toFixed(1)} GiB`;
     }
@@ -96,7 +110,7 @@ Popup {
     // Once: what doesn't change while the menu is open
     Process {
         running: true
-        command: ["sh", "-c", '. /etc/os-release; echo "os=$PRETTY_NAME"; echo "kernel=$(uname -r)"; echo "host=$(cat /etc/hostname 2>/dev/null || uname -n)"; echo "packages=$(pacman -Qq 2>/dev/null | wc -l)"; echo "uptime=$(cut -d. -f1 /proc/uptime)"']
+        command: ["sh", "-c", '. /etc/os-release; echo "os=$PRETTY_NAME"; echo "kernel=$(uname -r)"; echo "host=$(cat /etc/hostname 2>/dev/null || uname -n)"; echo "cores=$(nproc)"; echo "packages=$(pacman -Qq 2>/dev/null | wc -l)"; echo "uptime=$(cut -d. -f1 /proc/uptime)"']
         stdout: StdioCollector {
             onStreamFinished: {
                 const info = {};
@@ -183,13 +197,22 @@ Popup {
         return rows;
     }
 
-    // Rows to look at: updates waiting, security fixes, an old upgrade or
-    // flake.lock
+    // Without a click on the title only the updates and what needs attention
+    function shownRows() {
+        const rows = infoRows();
+        if (infoOpen) {
+            return rows;
+        }
+        return rows.filter(([id]) => id === "updates" || needsAttention(id));
+    }
+
+    // Rows to look at: updates waiting, security fixes, Arch news, an old
+    // upgrade or flake.lock
     function needsAttention(id) {
         if (id === "updates") {
             return Updates.total > 0;
         }
-        if (id === "security") {
+        if (id === "security" || id === "news") {
             return true;
         }
         if (id === "upgrade") {
@@ -284,6 +307,9 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
         glyph: Theme.glyph(0xf303) //
         accent: Theme.blue
         title: root.info.os ?? I18n.tr("System")
+        expandable: true
+        expanded: root.infoOpen
+        onClicked: root.infoOpen = !root.infoOpen
 
         IconButton {
             glyph: Theme.glyph(0xf0493) // 󰒓
@@ -301,7 +327,7 @@ command -v nvidia-smi >/dev/null && echo "gpu $(nvidia-smi --query-gpu=$gpu --fo
     RowLayout {
         id: glance
 
-        readonly property var rows: root.infoRows()
+        readonly property var rows: root.shownRows()
 
         Layout.fillWidth: true
         spacing: 14
@@ -714,55 +740,63 @@ fi`]
         text: I18n.tr("Usage")
     }
 
-    Usage {
-        glyph: 0xf035b // 󰍛
-        title: "CPU"
-        detail: `${Math.round(root.cpu * 100)} %${root.cpuTemp !== null ? ` · ${root.cpuTemp} °C` : ""}`
-        value: root.cpu
-        accent: Theme.blue
-    }
-    Usage {
-        glyph: 0xf061a // 󰘚
-        title: I18n.tr("Memory")
-        detail: I18n.tr("%1 of %2", root.gib(root.mem.used), root.gib(root.mem.total))
-        value: root.mem.used / root.mem.total
-        accent: Theme.mauve
-    }
-    Usage {
-        visible: root.swap.total > 0
-        glyph: 0xf04e1 // 󰓡
-        title: "Swap"
-        detail: I18n.tr("%1 of %2", root.gib(root.swap.used), root.gib(root.swap.total))
-        value: root.swap.total ? root.swap.used / root.swap.total : 0
-        accent: Theme.lavender
-    }
-    Repeater {
-        model: root.disks
+    // Tiles like the switches', two in a row
+    GridLayout {
+        Layout.fillWidth: true
+        columns: 2
+        columnSpacing: 6
+        rowSpacing: 6
+        uniformCellWidths: true
 
-        delegate: Usage {
-            required property var modelData
-
-            glyph: 0xf02ca // 󰋊
-            title: I18n.tr("Disk %1", modelData.target)
-            detail: I18n.tr("%1 of %2", root.gib(modelData.used), root.gib(modelData.total))
-            value: modelData.used / modelData.total
-            accent: Theme.teal
+        Usage {
+            glyph: 0xf035b // 󰍛
+            title: "CPU"
+            detail: root.cpuText()
+            value: root.cpu
+            accent: Theme.blue
         }
-    }
-    Usage {
-        visible: !!root.gpu
-        glyph: 0xf08ae // 󰢮
-        title: "GPU"
-        detail: {
-            const gpu = root.gpu;
-            if (!gpu) {
-                return "";
+        Usage {
+            glyph: 0xf061a // 󰘚
+            title: I18n.tr("Memory")
+            detail: I18n.tr("%1 of %2", root.gib(root.mem.used), root.gib(root.mem.total))
+            value: root.mem.used / root.mem.total
+            accent: Theme.mauve
+        }
+        Usage {
+            visible: root.swap.total > 0
+            glyph: 0xf04e1 // 󰓡
+            title: "Swap"
+            detail: I18n.tr("%1 of %2", root.gib(root.swap.used), root.gib(root.swap.total))
+            value: root.swap.total ? root.swap.used / root.swap.total : 0
+            accent: Theme.lavender
+        }
+        Repeater {
+            model: root.disks
+
+            delegate: Usage {
+                required property var modelData
+
+                glyph: 0xf02ca // 󰋊
+                title: I18n.tr("Disk %1", modelData.target)
+                detail: I18n.tr("%1 of %2", root.gib(modelData.used), root.gib(modelData.total))
+                value: modelData.used / modelData.total
+                accent: Theme.teal
             }
-            const memory = I18n.tr("%1 of %2", root.gib(gpu.memUsed), root.gib(gpu.memTotal));
-            return `${Math.round(gpu.load * 100)} % · ${memory} · ${gpu.temp} °C`;
         }
-        value: root.gpu?.load ?? 0
-        accent: Theme.green
+        Usage {
+            visible: !!root.gpu
+            glyph: 0xf08ae // 󰢮
+            title: "GPU"
+            detail: {
+                const gpu = root.gpu;
+                if (!gpu) {
+                    return "";
+                }
+                return `${root.gib(gpu.memUsed)} · ${gpu.temp} °C`;
+            }
+            value: root.gpu?.load ?? 0
+            accent: Theme.green
+        }
     }
 
     // Buttons of one size: three in a row, or two by two with an update
@@ -858,8 +892,8 @@ fi`]
         }
     }
 
-    // One resource: name and figures above a bar
-    component Usage: ColumnLayout {
+    // One resource: its name and how much of it is used, the figures, a bar
+    component Usage: Rectangle {
         id: usage
 
         property int glyph
@@ -869,44 +903,62 @@ fi`]
         property color accent
 
         Layout.fillWidth: true
-        spacing: 4
+        implicitHeight: usageColumn.implicitHeight + 16
+        radius: 10
+        color: Theme.alpha(Theme.surface0, 0.5)
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
+        ColumnLayout {
+            id: usageColumn
 
-            Label {
-                text: Theme.glyph(usage.glyph)
-                color: usage.accent
-            }
-            Label {
-                text: usage.title
-                font.bold: true
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 10
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 2
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                Label {
+                    text: Theme.glyph(usage.glyph)
+                    color: usage.accent
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: usage.title
+                    font.bold: true
+                }
+                Label {
+                    text: `${Math.round(usage.value * 100)} %`
+                    font.pixelSize: 11
+                    color: Theme.subtext0
+                }
             }
             Label {
                 Layout.fillWidth: true
-                horizontalAlignment: Text.AlignRight
                 text: usage.detail
+                font.pixelSize: 11
                 color: Theme.subtext0
             }
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 6
-            radius: 3
-            color: Theme.surface0
-
             Rectangle {
-                width: parent.width * Math.max(0, Math.min(1, usage.value))
-                height: parent.height
-                radius: 3
-                color: usage.accent
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+                implicitHeight: 4
+                radius: 2
+                color: Theme.surface1
 
-                Behavior on width {
-                    NumberAnimation {
-                        duration: 300
-                        easing.type: Easing.OutCubic
+                Rectangle {
+                    width: parent.width * Math.max(0, Math.min(1, usage.value))
+                    height: parent.height
+                    radius: 2
+                    color: usage.accent
+
+                    Behavior on width {
+                        NumberAnimation {
+                            duration: 300
+                            easing.type: Easing.OutCubic
+                        }
                     }
                 }
             }
